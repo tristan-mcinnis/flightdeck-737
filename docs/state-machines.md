@@ -158,7 +158,7 @@ Lives in js/drills/drills.js: run.hint. Starts in `hidden`.
 
 Lives in js/app/shell.js: shell.state.overlay, mirrored to body[data-overlay]. Starts in `open`.
 
-- `open`: Drill picker open
+- `open`: Menu open
 - `closed`: Cockpit in view
 
 | from | event | to | condition |
@@ -188,7 +188,7 @@ Lives in js/app/shell.js: shell.state.clock, mirrored to body[data-clock]. Start
 
 - `running`: Running
 - `paused`: Paused by you
-- `held`: Paused while the picker is open
+- `held`: Paused while the menu is open
 
 | from | event | to | condition |
 |---|---|---|---|
@@ -203,8 +203,8 @@ Lives in js/app/shell.js: shell.state.clock, mirrored to body[data-clock]. Start
 
 Lives in js/app/shell.js: shell.state.view, mirrored to body[data-view]. Starts in `main`.
 
-- `main`: Panel + CDU
-- `overhead`: Overhead
+- `main`: Looking at the panel
+- `overhead`: Looking up at the overhead
 
 | from | event | to | condition |
 |---|---|---|---|

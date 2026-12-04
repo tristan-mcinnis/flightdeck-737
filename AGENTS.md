@@ -41,3 +41,4 @@ The page also shows state as attributes: `body[data-overlay|session|clock|view|d
 - `js/cdu/cdu.js`: CDU pages; each page returns rows and line select key actions.
 - `js/drills/drills.js`: drills. Each step has `text`, `hint`, `target` (a `data-target`) and `done(s, ui)`.
 - `test/drills.test.js`: plays every drill to the end. Add a play-through when you add a drill.
+- `js/drills/course.js`: one lesson per drill (brief, checklist). A new drill needs a `LESSONS` entry; `test/course.test.js` fails otherwise.

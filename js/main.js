@@ -6,13 +6,16 @@ import { loadPreset } from './drills/presets.js';
 import { startDrill, updateDrill, drillScore } from './drills/drills.js';
 import { buildMcp, buildPedestal, buildCenter } from './ui/panels.js';
 import { fitZoom } from './ui/hardware.js';
-import { buildOverhead } from './ui/overhead.js';
+import { buildOverhead, whereIs } from './ui/overhead.js';
 import { buildLocator } from './ui/locator.js';
 import { buildCdu } from './ui/cduView.js';
 import { drawPfd, drawNd, drawEicas } from './ui/displays.js';
 import { buildSide, buildMenu, saveBest } from './ui/side.js';
 import { createShell } from './app/shell.js';
 import { createAgentApi } from './app/agent.js';
+import { loadProgress, saveProgress, completeLesson, FULL_FLIGHT, COURSE, COACH, nextLesson } from './drills/course.js';
+import { createSound } from './ui/sound.js';
+import { buildWindow } from './ui/window.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,7 +28,15 @@ const app = {
   voice: false,
   lastSavedBest: false,
   ui: { ndRange: 20, cdu: null, visited: new Set() },
+  progress: loadProgress(),
+  menuPage: 'home',
+  flight: null, // full flight: { legs, i, mode, results }
+  coach: null, // the last mistake, shown next to its control
+  rev: 0,
 };
+app.touch = () => { app.rev += 1; };
+app.sound = createSound();
+app.setUnlockAll = (v) => { app.progress = { ...app.progress, unlockAll: v }; saveProgress(app.progress); };
 
 // ctx object the panels read from; s and cdu are swapped on reset
 // Shell machines (picker, session, clock, view). Changes go to the sim log
@@ -59,22 +70,56 @@ function reset(preset) {
   if (app.s.ac.onGround === false) app.cdu.page = 'LEGS';
 }
 
-app.start = (drill, mode) => {
-  reset(drill.preset);
+// opts.keep: start from the aircraft as it is (full flight ground legs).
+// opts.course: started from the course (progress is saved either way).
+app.start = (drill, mode, opts = {}) => {
+  if (!opts.leg) app.flight = null;
+  if (!opts.keep) reset(drill.preset);
   app.run = startDrill(drill, mode);
+  app.run.course = !!opts.course;
+  app.runOpts = opts;
   app.lastSavedBest = false;
   app.lastAtc = null;
+  app.coach = null;
+  app.seenMistakes = mistakeCount();
   app.send('session', 'START_DRILL');
-  app.send('view', 'SHOW_MAIN');
+  const first = drill.steps[0]?.target ?? '';
+  app.setView?.(first.startsWith('sw:') ? 'overhead' : 'main');
   app.send('overlay', 'CLOSE');
   app.send('clock', 'RESUME');
 };
+app.restart = () => {
+  const f = app.flight;
+  if (f) { f.results.length = f.i; app.start(f.legs[f.i].drill, f.mode, { leg: true }); }
+  else app.start(app.run.drill, app.run.mode, { course: app.run.course });
+};
+app.startFlight = (mode) => {
+  const legs = FULL_FLIGHT.legs.map((l) => ({ ...l, drill: COURSE.find((c) => c.id === l.id).drill }));
+  app.flight = { legs, i: 0, mode, results: [] };
+  app.start(legs[0].drill, mode, { leg: true });
+};
+app.nextLeg = () => {
+  const f = app.flight;
+  if (!f || f.i >= f.legs.length - 1) return;
+  f.i += 1;
+  const leg = f.legs[f.i];
+  app.start(leg.drill, f.mode, { leg: true, keep: !!leg.keep });
+  if (leg.skip) app.s.msgs.push({ t: app.s.t, text: `Time skip: ${leg.skip}.`, kind: 'info' });
+};
+app.openNext = () => {
+  const n = nextLesson(app.progress);
+  app.menuPage = n ? n.id : 'home';
+  app.openMenu();
+};
+const mistakeCount = () => app.s.log.filter((l) => l.type === 'mistake').length;
 app.free = (preset) => {
   reset(preset);
   app.run = null;
+  app.flight = null;
+  app.coach = null;
   app.freePreset = preset;
   app.send('session', 'LOAD_FREE');
-  app.send('view', preset === 'coldDark' || preset === 'powered' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
+  app.setView?.(preset === 'coldDark' || preset === 'powered' ? 'overhead' : 'main');
   app.send('overlay', 'CLOSE');
   app.send('clock', 'RESUME');
 };
@@ -98,13 +143,49 @@ const upCdu = buildCdu($('cdu'), ctx);
 const upSide = buildSide($('side'), app);
 const upMenu = buildMenu($('menu'), app);
 const upLocator = buildLocator($('locator'), { onPick: (v) => setView(v) });
+const upWindow = buildWindow($('window'));
+
+// The last mistake, in a callout next to the control it is about.
+let coachKey = null;
+function upCoach() {
+  const c = app.coach && performance.now() < app.coach.until ? app.coach : null;
+  const box = $('coach');
+  const key = c ? `${c.t}|${c.code}` : null;
+  for (const el of document.querySelectorAll('.err')) if (!c || el.dataset.target !== c.target) el.classList.remove('err');
+  if (!c) { if (!box.hidden) box.hidden = true; coachKey = null; return; }
+  const el = c.target && document.querySelector(`[data-target="${CSS.escape(c.target)}"]`);
+  if (key !== coachKey) {
+    coachKey = key;
+    box.innerHTML = '';
+    box.append(Object.assign(document.createElement('b'), { textContent: c.text }));
+    if (c.why) box.append(Object.assign(document.createElement('span'), { textContent: c.why }));
+    const where = c.target && whereIs(c.target);
+    if (where) box.append(Object.assign(document.createElement('i'), { textContent: where }));
+    box.onclick = () => { app.coach = null; };
+    box.hidden = false;
+  }
+  el?.classList.add('err');
+  const r = el?.getBoundingClientRect();
+  if (r && r.width && r.bottom > 0 && r.top < window.innerHeight) {
+    const x = Math.max(8, Math.min(window.innerWidth - 330, r.left + r.width / 2 - 160));
+    const below = r.top < 220;
+    box.style.left = `${x}px`;
+    box.style.top = below ? `${r.bottom + 10}px` : '';
+    box.style.bottom = below ? '' : `${window.innerHeight - r.top + 10}px`;
+    box.classList.toggle('below', below);
+    box.classList.remove('free');
+  } else {
+    box.classList.add('free');
+    box.style.left = '50%'; box.style.top = '70px'; box.style.bottom = ''; box.style.transform = 'translateX(-50%)';
+    return;
+  }
+  box.style.transform = '';
+}
 
 // Make the page match the shell state (buttons, hidden views).
 function syncShell() {
   const v = app.shell.state.view;
   for (const b of document.querySelectorAll('#views button')) b.classList.toggle('on', b.dataset.view === v);
-  $('view-overhead').hidden = v !== 'overhead';
-  $('view-main').hidden = v !== 'main';
   const paused = app.shell.state.clock === 'paused';
   for (const x of document.querySelectorAll('#speedSeg button')) {
     const n = Number(x.dataset.speed);
@@ -112,8 +193,26 @@ function syncShell() {
   }
   $('btnMenu').classList.toggle('on', app.shell.state.overlay === 'open');
 }
-const setView = (v) => app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
+// One continuous cockpit: the overhead above the windshield, then the
+// glareshield, panel and pedestal. The view machine says which part you are
+// looking at; picking a part scrolls to it, and scrolling updates the machine.
+const SECTIONS = { overhead: 'view-overhead', main: 'view-main' };
+const setView = (v) => {
+  app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
+  const top = $(SECTIONS[v]).getBoundingClientRect().top + window.scrollY - (document.querySelector('.topbar').offsetHeight + 4);
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+};
 app.setView = setView;
+function viewFromScroll() {
+  const mid = window.innerHeight * 0.45;
+  const oh = $('view-overhead').getBoundingClientRect();
+  const v = oh.bottom > mid ? 'overhead' : 'main';
+  if (v !== app.view) app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
+}
+window.addEventListener('scroll', viewFromScroll, { passive: true });
+const syncMute = () => { $('btnMute').textContent = app.sound.muted ? '🔇' : '🔊'; $('btnMute').classList.toggle('on', !app.sound.muted); };
+$('btnMute').addEventListener('click', () => { app.sound.toggle(); syncMute(); });
+syncMute();
 for (const b of document.querySelectorAll('#views button')) b.addEventListener('click', () => setView(b.dataset.view));
 for (const b of document.querySelectorAll('#speedSeg button')) {
   b.addEventListener('click', () => {
@@ -143,6 +242,7 @@ document.addEventListener('keydown', (e) => {
     case 'f': stepFlaps(s, 1); break;
     case 'F': stepFlaps(s, -1); break;
     case ' ': e.preventDefault(); app.send('clock', 'TOGGLE'); break;
+    case 'm': case 'M': app.sound.toggle(); syncMute(); break;
     default: return;
   }
 });
@@ -178,12 +278,9 @@ function highlight() {
   if (!el) return;
   el.classList.add('hl');
   lastHl.el = el;
-  const view = el.closest('#view-overhead') ? 'overhead' : 'main';
-  if (view !== app.view) {
-    setView(view);
-  }
   const r = el.getBoundingClientRect();
-  if (r.top < 60 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const docked = $('side') && getComputedStyle($('side')).position === 'fixed' ? $('side').offsetHeight : 0;
+  if (r.top < 60 || r.bottom > window.innerHeight - docked) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 // Sim and drill state on <body data-*>, for CSS, tests and agents.
@@ -220,13 +317,33 @@ function step(dt) {
       app.run.saved = true;
       const r = drillScore(app.run, s);
       app.lastSavedBest = app.run.mode === 'test' ? saveBest(app.run.drill.id, r) : false;
-    }
+      app.progress = completeLesson({ ...app.progress, done: { ...app.progress.done } }, app.run.drill.id, app.run.mode === 'test' ? r.stars : 1);
+      saveProgress(app.progress);
+      if (app.flight) app.flight.results[app.flight.i] = r;
+      app.sound('done');
+    } else if (app.run.index !== before) app.sound('step');
     const step = app.run.drill.steps[app.run.index];
     if (step?.atc && app.lastAtc !== step.atc && (app.run.index !== before || app.lastAtc == null)) {
       app.lastAtc = step.atc;
       if (app.voice) app.say(step.atc);
     }
   }
+
+  // a new mistake: show it next to the control it is about
+  const mc = mistakeCount();
+  if (app.seenMistakes == null || mc < app.seenMistakes) app.seenMistakes = mc;
+  if (mc > app.seenMistakes) {
+    const m = s.log.filter((l) => l.type === 'mistake').at(-1);
+    app.seenMistakes = mc;
+    app.coach = { ...m, ...(COACH[m.code] ?? {}), until: performance.now() + 9000 };
+    app.sound('buzz');
+  }
+  const alerts = s.alerts.size;
+  if (alerts > (app.lastAlerts ?? 0)) app.sound('chime');
+  app.lastAlerts = alerts;
+  app.sound.engine?.(s, app.shell.speed > 0);
+  upCoach();
+  upWindow(s);
 
   upOverhead(s);
   upMcp(s);

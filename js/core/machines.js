@@ -103,7 +103,7 @@ export const OVERLAY = machine({
   id: 'overlay',
   initial: 'open',
   states: {
-    open: { label: 'Drill picker open', on: { CLOSE: 'closed', TOGGLE: 'closed' } },
+    open: { label: 'Menu open', on: { CLOSE: 'closed', TOGGLE: 'closed' } },
     closed: { label: 'Cockpit in view', on: { OPEN: 'open', TOGGLE: 'open' } },
   },
 });
@@ -124,7 +124,7 @@ export const CLOCK = machine({
   states: {
     running: { label: 'Running', on: { PAUSE: 'paused', TOGGLE: 'paused', HOLD: 'held' } },
     paused: { label: 'Paused by you', on: { RESUME: 'running', TOGGLE: 'running' } },
-    held: { label: 'Paused while the picker is open', on: { RELEASE: 'running' } },
+    held: { label: 'Paused while the menu is open', on: { RELEASE: 'running' } },
   },
 });
 
@@ -132,7 +132,7 @@ export const VIEW = machine({
   id: 'view',
   initial: 'main',
   states: {
-    main: { label: 'Panel + CDU', on: { SHOW_OVERHEAD: 'overhead', SHOW_MAIN: 'main' } },
-    overhead: { label: 'Overhead', on: { SHOW_MAIN: 'main', SHOW_OVERHEAD: 'overhead' } },
+    main: { label: 'Looking at the panel', on: { SHOW_OVERHEAD: 'overhead', SHOW_MAIN: 'main' } },
+    overhead: { label: 'Looking up at the overhead', on: { SHOW_MAIN: 'main', SHOW_OVERHEAD: 'overhead' } },
   },
 });

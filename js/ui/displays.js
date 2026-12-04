@@ -11,6 +11,19 @@ const C = {
 };
 const FONT = (px) => `${px}px "SF Mono", Menlo, monospace`;
 
+// Draw at the screen's real pixel density (Retina, CSS zoom) so the
+// displays stay sharp. Drawing code works in the canvas's logical size.
+function prep(cv) {
+  if (!cv.lw) { cv.lw = cv.width; cv.lh = cv.height; }
+  const r = cv.getBoundingClientRect();
+  const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+  const k = Math.round(Math.min(3, Math.max(1, ((r.width || cv.lw) / cv.lw) * dpr)) * 4) / 4;
+  if (cv.k !== k) { cv.k = k; cv.width = Math.round(cv.lw * k); cv.height = Math.round(cv.lh * k); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  return { ctx, W: cv.lw, H: cv.lh };
+}
+
 function off(ctx, w, hgt, text) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, hgt);
@@ -20,9 +33,7 @@ function off(ctx, w, hgt, text) {
 // ---------------------------------------------------------------- PFD
 
 export function drawPfd(cv, s) {
-  const ctx = cv.getContext('2d');
-  const W = cv.width;
-  const H = cv.height;
+  const { ctx, W, H } = prep(cv);
   if (!acPowered(s)) return off(ctx, W, H, '');
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
@@ -66,15 +77,19 @@ export function drawPfd(cv, s) {
   const cy = 150;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(90, 48, 180, 200);
+  if (ctx.roundRect) ctx.roundRect(90, 48, 180, 200, 18); else ctx.rect(90, 48, 180, 200);
   ctx.clip();
   ctx.translate(cx, cy);
   ctx.rotate((-ac.bank * Math.PI) / 180);
   const ppd = 5; // px per degree pitch
   ctx.translate(0, ac.pitch * ppd);
-  ctx.fillStyle = C.sky;
+  const skyG = ctx.createLinearGradient(0, -160, 0, 0);
+  skyG.addColorStop(0, '#1f63ad'); skyG.addColorStop(1, '#3d8ad6');
+  ctx.fillStyle = skyG;
   ctx.fillRect(-300, -600, 600, 600);
-  ctx.fillStyle = C.ground;
+  const grG = ctx.createLinearGradient(0, 0, 0, 160);
+  grG.addColorStop(0, '#8d5a2b'); grG.addColorStop(1, '#5f3a1a');
+  ctx.fillStyle = grG;
   ctx.fillRect(-300, 0, 600, 600);
   ctx.strokeStyle = C.white;
   ctx.lineWidth = 2;
@@ -112,8 +127,13 @@ export function drawPfd(cv, s) {
   }
   ctx.rotate((-ac.bank * Math.PI) / 180);
   ctx.fillStyle = C.white;
-  ctx.beginPath(); ctx.moveTo(0, -88); ctx.lineTo(-6, -78); ctx.lineTo(6, -78); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, -88); ctx.lineTo(-7, -77); ctx.lineTo(7, -77); ctx.fill();
+  // slip-skid brick under the pointer
+  ctx.fillRect(-7, -75, 14, 4);
   ctx.restore();
+  // fixed sky pointer at the top of the bank scale
+  ctx.fillStyle = C.white;
+  ctx.beginPath(); ctx.moveTo(cx, cy - 92); ctx.lineTo(cx - 6, cy - 102); ctx.lineTo(cx + 6, cy - 102); ctx.fill();
 
   // flight director bars (magenta)
   if ((s.mcp.fdL || s.mcp.fdR) && (af.pitch || af.roll)) {
@@ -319,9 +339,7 @@ function heading(ctx, s) {
 // ---------------------------------------------------------------- ND
 
 export function drawNd(cv, s, ui) {
-  const ctx = cv.getContext('2d');
-  const W = cv.width;
-  const H = cv.height;
+  const { ctx, W, H } = prep(cv);
   if (!acPowered(s)) return off(ctx, W, H, '');
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
@@ -483,75 +501,129 @@ function star(ctx, x, y) {
 // ---------------------------------------------------------------- engine display
 
 export function drawEicas(cv, s) {
-  const ctx = cv.getContext('2d');
-  const W = cv.width;
-  const H = cv.height;
+  const { ctx, W, H } = prep(cv);
   if (!acPowered(s)) return off(ctx, W, H, '');
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
-  const dial = (x, y, val, max, label, redline, text) => {
-    const a0 = Math.PI * 0.75;
-    const a1 = Math.PI * 2.25 - Math.PI * 0.5;
-    ctx.strokeStyle = '#ddd'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, 26, a0, a1); ctx.stroke();
-    const a = a0 + (a1 - a0) * Math.max(0, Math.min(1, val / max));
-    ctx.fillStyle = '#555';
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 25, a0, a); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = C.white; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 26, y + Math.sin(a) * 26); ctx.stroke();
-    if (redline) {
-      const ar = a0 + (a1 - a0) * (redline / max);
-      ctx.strokeStyle = C.red; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x + Math.cos(ar) * 22, y + Math.sin(ar) * 22); ctx.lineTo(x + Math.cos(ar) * 30, y + Math.sin(ar) * 30); ctx.stroke();
-    }
-    ctx.fillStyle = C.white; ctx.font = FONT(12); ctx.textAlign = 'center';
-    ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.strokeRect(x + 6, y - 2, 44, 16);
-    ctx.textAlign = 'right';
-    ctx.fillText(text, x + 47, y + 10);
-    ctx.textAlign = 'center';
-    if (label) { ctx.fillStyle = C.cyan; ctx.font = FONT(10); ctx.fillText(label, x - 65, y + 34); }
-  };
   const [e1, e2] = s.eng;
-  dial(45, 60, e1.n1, 110, '', 104, e1.n1.toFixed(1));
-  dial(165, 60, e2.n1, 110, 'N1', 104, e2.n1.toFixed(1));
-  dial(45, 140, e1.egt, 1000, '', 950, Math.round(e1.egt));
-  dial(165, 140, e2.egt, 1000, 'EGT', 950, Math.round(e2.egt));
-  ctx.font = FONT(12);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = C.white;
-  ctx.fillText(e1.n2.toFixed(1), 70, 200); ctx.fillText(e2.n2.toFixed(1), 200, 200);
-  ctx.fillText(e1.ff.toFixed(2), 70, 222); ctx.fillText(e2.ff.toFixed(2), 200, 222);
-  ctx.fillStyle = C.cyan; ctx.font = FONT(10);
-  ctx.fillText('N2', 135, 200); ctx.fillText('FF', 135, 222);
-  ctx.fillStyle = C.amber; ctx.font = FONT(9);
-  if (e1.valve) ctx.fillText('START VALVE', 70, 176);
-  if (e2.valve) ctx.fillText('START VALVE', 200, 176);
-  // fuel
-  ctx.fillStyle = C.white; ctx.font = FONT(11);
-  ctx.fillText(`FUEL ${s.fuel.left.toFixed(1)}  ${s.fuel.ctr.toFixed(1)}  ${s.fuel.right.toFixed(1)}`, 135, 248);
-  // flaps and gear
+
+  // TAT and thrust mode line
   ctx.textAlign = 'left';
-  ctx.fillStyle = C.cyan; ctx.font = FONT(10);
-  ctx.fillText('FLAPS', 230, 70);
+  ctx.font = FONT(10); ctx.fillStyle = C.cyan; ctx.fillText('TAT', 8, 15);
+  const tat = Math.round(15 - (s.ac.alt / 1000) * 2 + (s.ac.ias / 100) ** 2 * 2);
+  ctx.fillStyle = C.white; ctx.fillText(`${tat >= 0 ? '+' : ''}${tat}c`, 34, 15);
+  ctx.textAlign = 'right'; ctx.fillStyle = C.green; ctx.font = FONT(12);
+  const mode = s.fmc?.n1Limit ?? (s.ac.onGround ? 'TO' : 'CRZ');
+  ctx.fillText(String(mode), W - 70, 15);
+
+  // round dial: white arc, grey filled sector, needle, boxed readout
+  const R = 30;
+  const a0 = Math.PI * 0.75; // 7:30 o'clock
+  const sweep = Math.PI * 1.25;
+  const dial = (x, y, val, max, red, text, ref, live) => {
+    const f = Math.max(0, Math.min(1, val / max));
+    const a = a0 + sweep * f;
+    if (live) {
+      ctx.fillStyle = '#4d5560';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, R - 1, a0, a); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = '#e8e8e8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, R, a0, a0 + sweep * (red / max)); ctx.stroke();
+    ctx.strokeStyle = C.red; ctx.lineWidth = 3;
+    const ar = a0 + sweep * (red / max);
+    ctx.beginPath(); ctx.moveTo(x + Math.cos(ar) * (R - 6), y + Math.sin(ar) * (R - 6)); ctx.lineTo(x + Math.cos(ar) * (R + 5), y + Math.sin(ar) * (R + 5)); ctx.stroke();
+    // ticks at each tenth
+    ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i += 2) {
+      const at = a0 + sweep * ((i / 10) * (red / max));
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(at) * (R - 4), y + Math.sin(at) * (R - 4)); ctx.lineTo(x + Math.cos(at) * R, y + Math.sin(at) * R); ctx.stroke();
+    }
+    if (ref != null) { // N1 reference cursor (green)
+      const rf = a0 + sweep * Math.min(1, ref / max);
+      ctx.strokeStyle = C.green; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(rf) * (R + 1), y + Math.sin(rf) * (R + 1)); ctx.lineTo(x + Math.cos(rf) * (R + 7), y + Math.sin(rf) * (R + 7)); ctx.stroke();
+    }
+    ctx.strokeStyle = C.white; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * (R - 2), y + Math.sin(a) * (R - 2)); ctx.stroke();
+    // readout box, top right of the dial, like the real one
+    ctx.strokeStyle = '#d0d0d0'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 4, y - R - 19, 48, 17);
+    ctx.fillStyle = val >= red ? C.red : C.white; ctx.font = `600 ${FONT(13)}`; ctx.textAlign = 'right';
+    ctx.fillText(text, x + 49, y - R - 6);
+  };
+  const ref = s.ac.onGround ? 95 : 88;
+  const live1 = e1.running || e1.valve || e1.n2 > 1;
+  const live2 = e2.running || e2.valve || e2.n2 > 1;
+  const L = 50; const Rx = 168; const y1 = 78; const y2 = 166;
+  dial(L, y1, e1.n1, 110, 104, e1.n1.toFixed(1), ref, live1);
+  dial(Rx, y1, e2.n1, 110, 104, e2.n1.toFixed(1), ref, live2);
+  dial(L, y2, e1.egt, 1000, 950, String(Math.round(e1.egt)), null, live1);
+  dial(Rx, y2, e2.egt, 1000, 950, String(Math.round(e2.egt)), null, live2);
+  ctx.textAlign = 'center'; ctx.fillStyle = C.cyan; ctx.font = FONT(10);
+  ctx.fillText('N1', (L + Rx) / 2 + 2, y1 + 6);
+  ctx.fillText('EGT', (L + Rx) / 2 + 2, y2 + 6);
+  ctx.fillStyle = C.amber; ctx.font = FONT(9);
+  if (e1.valve) ctx.fillText('START VALVE', L, y2 + 42);
+  if (e2.valve) ctx.fillText('START VALVE', Rx, y2 + 42);
+
+  // N2 and fuel flow, boxed digits
+  const row = (y, label, a, b) => {
+    ctx.strokeStyle = '#777'; ctx.lineWidth = 1;
+    ctx.strokeRect(L - 22, y - 12, 48, 16); ctx.strokeRect(Rx - 22, y - 12, 48, 16);
+    ctx.fillStyle = C.white; ctx.font = FONT(12); ctx.textAlign = 'right';
+    ctx.fillText(a, L + 23, y); ctx.fillText(b, Rx + 23, y);
+    ctx.fillStyle = C.cyan; ctx.font = FONT(10); ctx.textAlign = 'center';
+    ctx.fillText(label, (L + Rx) / 2 + 2, y - 1);
+  };
+  row(226, 'N2', e1.n2.toFixed(1), e2.n2.toFixed(1));
+  row(248, 'FF', e1.ff.toFixed(2), e2.ff.toFixed(2));
+
+  // fuel tanks
+  const tank = (x, label, v) => {
+    ctx.strokeStyle = '#999'; ctx.strokeRect(x - 26, 274, 52, 18);
+    ctx.fillStyle = v < 1 && label !== 'CTR' ? C.amber : C.white; ctx.font = FONT(12); ctx.textAlign = 'center';
+    ctx.fillText(v.toFixed(1), x, 287);
+    ctx.fillStyle = C.cyan; ctx.font = FONT(9); ctx.fillText(label, x, 303);
+  };
+  ctx.fillStyle = C.cyan; ctx.font = FONT(9); ctx.textAlign = 'center'; ctx.fillText('FUEL  KG x 1000', 118, 267);
+  tank(46, '1', s.fuel.left); tank(118, 'CTR', s.fuel.ctr); tank(190, '2', s.fuel.right);
+
+  // flaps gauge on the right
+  const fx = W - 34;
+  ctx.textAlign = 'center'; ctx.fillStyle = C.cyan; ctx.font = FONT(10);
+  ctx.fillText('FLAPS', fx + 4, 44);
   ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1;
-  ctx.strokeRect(240, 78, 14, 100);
-  ctx.fillStyle = C.white;
-  ctx.fillRect(240, 78, 14, (s.flapPos / 40) * 100);
+  ctx.strokeRect(fx - 6, 52, 14, 110);
+  ctx.fillStyle = s.flapPos > 0.2 && Math.abs(s.flapPos - s.flapLever) > 0.5 ? '#c9c9c9' : C.white;
+  ctx.fillRect(fx - 6, 52, 14, (s.flapPos / 40) * 110);
   ctx.fillStyle = C.green;
-  ctx.fillRect(236, 78 + (s.flapLever / 40) * 100 - 1, 22, 2);
-  ctx.fillStyle = C.white;
-  ctx.fillText(String(Math.round(s.flapPos)), 262, 82 + (s.flapPos / 40) * 100);
-  const g = s.gearPos >= 0.99 ? ['DOWN', C.green] : s.gearPos <= 0.01 ? ['UP', '#666'] : ['TRANSIT', C.amber];
-  ctx.fillStyle = g[1]; ctx.font = FONT(11);
-  ctx.fillText(`GEAR ${g[0]}`, 214, 205);
-  // alerts
-  ctx.font = FONT(11);
-  let y = 272;
+  ctx.fillRect(fx - 10, 52 + (s.flapLever / 40) * 110 - 1, 22, 2);
+  ctx.fillStyle = C.green; ctx.font = FONT(12);
+  ctx.fillText(String(s.flapLever), fx + 1, 180);
+
+  // gear: three boxes, green when down and locked
+  const gy = 200;
+  const down = s.gearPos >= 0.99;
+  const transit = s.gearPos > 0.01 && s.gearPos < 0.99;
+  ctx.font = FONT(10); ctx.fillStyle = C.cyan; ctx.fillText('GEAR', fx + 1, gy);
+  if (down || transit) {
+    for (const [dx, dy] of [[0, 8], [-15, 30], [15, 30]]) {
+      ctx.strokeStyle = transit ? C.amber : C.green; ctx.lineWidth = 1.5;
+      ctx.strokeRect(fx + 1 + dx - 12, gy + dy, 24, 16);
+      ctx.fillStyle = transit ? C.amber : C.green; ctx.font = FONT(9);
+      ctx.fillText(transit ? '' : 'DN', fx + 1 + dx, gy + dy + 12);
+      if (transit) { ctx.beginPath(); ctx.moveTo(fx + 1 + dx - 12, gy + dy); ctx.lineTo(fx + 1 + dx + 12, gy + dy + 16); ctx.stroke(); }
+    }
+  } else { ctx.fillStyle = '#666'; ctx.fillText('UP', fx + 1, gy + 20); }
+
+  // alerts, bottom right
+  ctx.font = FONT(9);
+  let y = 276;
+  ctx.textAlign = 'right';
   for (const a of s.alerts) {
     ctx.fillStyle = ['STALL', 'TAKEOFF CONFIG', 'OVERSPEED', 'GEAR', 'A/P DISENGAGE'].includes(a) ? C.red : C.amber;
-    ctx.textAlign = 'left';
-    ctx.fillText(a, 12, y);
-    y += 14;
+    ctx.fillText(a, W - 4, y);
+    y += 13;
     if (y > H - 4) break;
   }
 }

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2a36"/><stop offset=".55" stop-color="#14181d"/><stop offset="1" stop-color="#0d0f12"/></linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a767e"/><stop offset="1" stop-color="#59646c"/></linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g opacity=".07" fill="#fff">
+    <ellipse cx="980" cy="120" rx="220" ry="26"/><ellipse cx="1080" cy="160" rx="160" ry="18"/><ellipse cx="260" cy="90" rx="200" ry="20"/>
+  </g>
+  <image href="logo.svg" x="90" y="150" width="200" height="200"/>
+  <text x="330" y="238" font-family="Avenir Next Condensed, Helvetica Neue, sans-serif" font-weight="700" font-size="92" letter-spacing="6" fill="#f3f1e8">FLIGHTDECK <tspan fill="#ffc531">737</tspan></text>
+  <text x="334" y="300" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="34" fill="#c9d2d8">Learn the 737 cockpit flows in your browser.</text>
+  <text x="334" y="345" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="26" fill="#8e9aa5">Overhead · MCP · FMC / CDU · guided drills · no install</text>
+  <g transform="translate(90 420)">
+    <rect width="1020" height="130" rx="6" fill="url(#plate)" stroke="#262b30"/>
+    <g font-family="Avenir Next Condensed, sans-serif" font-weight="700" font-size="15" fill="#f3f1e8" text-anchor="middle">
+      <g transform="translate(70 0)"><text y="28">BAT</text><circle cy="68" r="13" fill="#9aa1a6" stroke="#2b3136" stroke-width="3"/><rect x="-6" y="40" width="12" height="28" rx="5" fill="#f4f6f7"/><text y="112">ON</text></g>
+      <g transform="translate(190 0)"><text y="28">APU</text><circle cy="72" r="18" fill="#2e3439"/><rect x="-8" y="52" width="16" height="40" rx="8" fill="#22272b" transform="rotate(35 0 72)"/><text y="112">START</text></g>
+      <g transform="translate(330 0)"><rect x="-38" y="40" width="76" height="30" rx="2" fill="#ffad1f"/><text y="61" fill="#3a2400" font-size="13">LOW PRESS</text><text y="28">FUEL</text></g>
+      <g transform="translate(470 0)"><rect x="-38" y="40" width="76" height="30" rx="2" fill="#2f9fff"/><text y="54" fill="#00172a" font-size="12">APU GEN</text><text y="66" fill="#00172a" font-size="12">OFF BUS</text><text y="28">ELEC</text></g>
+      <g transform="translate(640 0)"><text y="28">ALTITUDE</text><rect x="-60" y="40" width="120" height="40" rx="2" fill="#090a0b"/><text y="70" font-family="Menlo, monospace" font-size="28" fill="#ffd9a3">10000</text></g>
+      <g transform="translate(800 0)"><text y="28">LNAV</text><rect x="-30" y="40" width="60" height="46" rx="3" fill="#24292d"/><rect x="-20" y="46" width="40" height="7" fill="#6dff9e"/></g>
+      <g transform="translate(920 0)"><text y="28">VNAV</text><rect x="-30" y="40" width="60" height="46" rx="3" fill="#24292d"/><rect x="-20" y="46" width="40" height="7" fill="#6dff9e"/></g>
+    </g>
+  </g>
+</svg>

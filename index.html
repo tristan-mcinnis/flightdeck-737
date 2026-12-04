@@ -4,30 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Flightdeck 737: procedure trainer</title>
+  <meta name="description" content="Learn the Boeing 737 cockpit flows in your browser: overhead, MCP, FMC/CDU and guided drills. No install.">
+  <meta name="theme-color" content="#14171b">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:title" content="Flightdeck 737: procedure trainer">
+  <meta property="og:description" content="Learn the 737 cockpit flows in your browser. Overhead, MCP, FMC/CDU, guided drills. No install.">
+  <meta property="og:image" content="https://tristan-mcinnis.github.io/flightdeck-737/assets/og.png">
+  <meta property="og:url" content="https://tristan-mcinnis.github.io/flightdeck-737/">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="logo">◆</span> FLIGHTDECK <b>737</b> <span class="tag">procedure trainer</span></div>
+    <div class="brand"><img class="logo" src="assets/logo.svg" alt="" width="28" height="28"><span class="word">FLIGHTDECK <b>737</b></span></div>
     <div id="locator" class="locwrap" title="Where you are in the flight deck. Click a part to go there."></div>
     <nav class="views" id="views">
       <button data-view="overhead">Overhead <kbd>1</kbd></button>
-      <button data-view="main" class="on">Panel + CDU <kbd>2</kbd></button>
+      <button data-view="main" class="on">Panel <kbd>2</kbd></button>
     </nav>
     <div class="simctl">
       <span class="lbl">Time</span>
       <div class="seg" id="speedSeg">
         <button data-speed="0">❚❚</button><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
       </div>
-      <button id="btnMenu" class="ghost">Drills</button>
+      <button id="btnMute" class="ghost icon" aria-label="Sound on or off" title="Sound (M)">🔊</button>
+      <button id="btnMenu" class="ghost">Menu</button>
     </div>
   </header>
 
   <main class="layout">
     <section class="cockpit" id="cockpit">
-      <div class="view" id="view-overhead" hidden></div>
+      <div class="view" id="view-overhead"></div>
       <div class="view" id="view-main">
         <div class="deck" id="deck">
+          <div class="windscreen"><canvas id="window" aria-hidden="true"></canvas></div>
           <div class="cap-line">GLARESHIELD · MODE CONTROL PANEL</div>
           <div class="glare"><div id="mcp" class="mcp"></div></div>
           <div class="cap-line">MAIN INSTRUMENT PANEL</div>
@@ -51,6 +63,7 @@
 
   <div class="overlay" id="menu" hidden></div>
   <div class="tooltip" id="tooltip" hidden></div>
+  <div class="coach" id="coach" hidden role="status"></div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

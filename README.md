@@ -16,17 +16,30 @@ Then open http://localhost:5737. (`npm start` runs `serve.py`, a static server t
 
 ## What is in it
 
-- **Overhead panel.** Drawn as a scaled replica of the 737NG overhead, with the panels where they are in the aircraft (aft overhead with the IRS, forward overhead P5). It scales to fit the window, so you always see all of it. A map in the top bar shows which part of the flight deck you are looking at and, in Learn mode, where the next control is.
+- **One continuous cockpit.** Scroll up to the overhead, down through the windshield to the glareshield, the panel and the pedestal. The `1` and `2` keys jump between them. A map in the top bar shows which part you are looking at and, in Learn mode, where the next control is.
+- **Overhead panel.** Drawn as a scaled replica of the 737NG overhead, with the panels where they are in the aircraft (aft overhead with the IRS, forward overhead P5).
+- **Windshield.** A flat view out of the window: sky, horizon and clouds that move with pitch, bank and heading, the gate or the runway on the ground, a cloud layer at 6500 to 8500 ft, and the sky follows your local time of day.
 - **Overhead systems.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
 - **MCP.** F/D, A/T ARM, N1, SPEED, VNAV, LVL CHG, HDG SEL, LNAV, VOR LOC, APP, ALT HOLD, V/S, ALT INTV, SPD INTV, CMD A/B and the disengage bar. Click a window to type a value, or scroll on it.
 - **CDU.** IDENT, POS INIT, RTE (origin, destination, runway, airways), DEP/ARR, LEGS (direct-to, discontinuities, constraints), PERF INIT, N1 LIMIT, TAKEOFF REF, APPROACH REF, CLB, CRZ, DES and PROG. It uses MOD and EXEC like the real unit. Click the CDU, then type on your keyboard.
-- **Panel + CDU view.** Laid out like the flight deck: the MCP on the glareshield, the displays and the center panel (gear lever, gear lights, autobrake, flap gauge) below it, then the CDU and the control stand.
+- **Main panel.** Laid out like the flight deck: the MCP on the glareshield, the displays and the center panel (gear lever, gear lights, autobrake, flap gauge) below it, then the CDU and the control stand.
 - **Control stand.** Thrust levers you drag (TO/GA and A/T disconnect on the grips), speed brake, flap lever with placard speeds, start levers, parking brake, transponder and the A/P disconnect on the control wheel.
-- **Displays.** A simple PFD with FMA, speed and altitude tapes, flap bugs and ILS deviation. An ND map (click it to change range). An engine display.
+- **Displays.** A PFD with FMA, speed and altitude tapes, flap bugs and ILS deviation. An ND map (click it to change range). An engine display with N1 and EGT dials, N2, fuel flow, fuel, flaps and gear. Drawn at your screen's pixel density, so they stay sharp on Retina screens.
+- **Sound.** Switch clicks, lever detents, a caution chime, a buzz on mistakes and a hum that follows the APU and engines. All made in the browser; `M` mutes.
 
-## Drills
+## Course
 
-Each drill has two modes. **Learn** lights up the next control. **Test** is timed and hides the steps; hints cost points. Your best Test score is saved in the browser.
+The title screen is a course of eight lessons in three units: at the gate, takeoff and cruise, approach and landing. Lessons unlock in order (or tick "Unlock every lesson"). Your progress is saved in the browser.
+
+Each lesson has:
+
+- **A brief.** Why the flow exists, in a few sentences, plus the steps and the checklist you will read.
+- **Two modes.** **Learn** lights up the next control. **Test** is timed and hides the steps; hints cost points. Your best Test score is saved.
+- **Feedback in context.** A mistake (a hot start, a flap overspeed, a takeoff config warning) shows a callout next to the control, with what went wrong and why it matters.
+- **A checklist after the flow.** Flow first, then read the checklist: click each line to call it. A line that is not in that state yet says CHECK.
+- **A debrief.** Every step with its time, and each mistake on the step where it happened.
+
+After lesson 7, **Full flight** chains the lessons gate to gate, QAAL to QBRK. The ground legs keep the aircraft as you left it; time skips cover the taxi, the climb and the descent.
 
 1. Power up from cold and dark
 2. Overhead preflight
@@ -39,7 +52,7 @@ Each drill has two modes. **Learn** lights up the next control. **Test** is time
 
 **Free practice** loads a starting point (cold and dark, on the runway, cruise, approach and others) with no steps to follow.
 
-Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA, `D` A/P disconnect, `G` gear, `F` / `Shift+F` flaps, space to pause. The sim stops while the drill picker is open, so the drill clock does not run behind it.
+Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA, `D` A/P disconnect, `G` gear, `F` / `Shift+F` flaps, space to pause, `M` sound. The sim stops while the menu is open, so the drill clock does not run behind it.
 
 ## How true to the real aircraft is it?
 
@@ -56,13 +69,13 @@ Plain ES modules with no build step and no dependencies.
 - `js/core/`: the state machine helper (`machine.js`) and every state table (`machines.js`).
 - `js/sim/`: aircraft state, systems and autoflight (`aircraft.js`), the FMC (`fmc.js`), the navigation data (`navdata.js`) and the switch list (`controls.js`).
 - `js/cdu/cdu.js`: CDU pages and keys.
-- `js/drills/`: drill steps and starting presets.
+- `js/drills/`: drill steps, starting presets and the course (`course.js`: lesson briefs, checklists, unlocks, the full flight, mistake coaching, the debrief).
 - `js/app/`: the app shell machines (`shell.js`) and the agent API (`agent.js`).
-- `js/ui/`: shared cockpit hardware widgets (`hardware.js`: toggles, rotary knobs, levers, MCP knobs, lights, gauges), the overhead replica (`overhead.js`, layout table at the top), the flight deck map (`locator.js`), the MCP, center panel and pedestal (`panels.js`), CDU view, canvas displays and the side panel.
+- `js/ui/`: shared cockpit hardware widgets (`hardware.js`: toggles, rotary knobs, levers, MCP knobs, lights, gauges), the overhead replica (`overhead.js`, layout table at the top), the flight deck map (`locator.js`), the MCP, center panel and pedestal (`panels.js`), CDU view, canvas displays, the windshield (`window.js`), sounds (`sound.js`), the title screen and the side panel (`side.js`).
 
 ### State machines
 
-Twelve things in the app have a small set of states: the APU, each IRS, each engine, the flight phase, the FMC route, the CDU scratchpad, a drill run, its hint, the drill picker, the session, the sim clock and the cockpit view. Each one is a table in `js/core/machines.js`. Code changes them only by sending an event that the table allows. `docs/state-machines.md` lists every state and transition; it is generated with `npm run docs`, and a test fails if it is out of date.
+Twelve things in the app have a small set of states: the APU, each IRS, each engine, the flight phase, the FMC route, the CDU scratchpad, a drill run, its hint, the menu, the session, the sim clock and the cockpit view. Each one is a table in `js/core/machines.js`. Code changes them only by sending an event that the table allows. `docs/state-machines.md` lists every state and transition; it is generated with `npm run docs`, and a test fails if it is out of date.
 
 ### Driving it from code
 
