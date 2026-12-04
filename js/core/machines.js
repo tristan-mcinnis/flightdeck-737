@@ -132,7 +132,8 @@ export const VIEW = machine({
   id: 'view',
   initial: 'main',
   states: {
-    main: { label: 'Looking at the panel', on: { SHOW_OVERHEAD: 'overhead', SHOW_MAIN: 'main' } },
-    overhead: { label: 'Looking up at the overhead', on: { SHOW_MAIN: 'main', SHOW_OVERHEAD: 'overhead' } },
+    main: { label: 'Looking forward: windshield, MCP, displays', on: { SHOW_OVERHEAD: 'overhead', SHOW_MAIN: 'main', SHOW_PEDESTAL: 'pedestal' } },
+    overhead: { label: 'Looking up at the overhead', on: { SHOW_MAIN: 'main', SHOW_OVERHEAD: 'overhead', SHOW_PEDESTAL: 'pedestal' } },
+    pedestal: { label: 'Looking down at the CDU and pedestal', on: { SHOW_MAIN: 'main', SHOW_OVERHEAD: 'overhead', SHOW_PEDESTAL: 'pedestal' } },
   },
 });

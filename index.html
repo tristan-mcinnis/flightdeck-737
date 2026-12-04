@@ -22,7 +22,8 @@
     <div id="locator" class="locwrap" title="Where you are in the flight deck. Click a part to go there."></div>
     <nav class="views" id="views">
       <button data-view="overhead">Overhead <kbd>1</kbd></button>
-      <button data-view="main" class="on">Panel <kbd>2</kbd></button>
+      <button data-view="main" class="on">Forward <kbd>2</kbd></button>
+      <button data-view="pedestal">Pedestal <kbd>3</kbd></button>
     </nav>
     <div class="simctl">
       <span class="lbl">Time</span>
@@ -36,25 +37,50 @@
 
   <main class="layout">
     <section class="cockpit" id="cockpit">
-      <div class="view" id="view-overhead"></div>
-      <div class="view" id="view-main">
-        <div class="deck" id="deck">
-          <div class="windscreen"><canvas id="window" aria-hidden="true"></canvas></div>
-          <div class="cap-line">GLARESHIELD · MODE CONTROL PANEL</div>
-          <div class="glare"><div id="mcp" class="mcp"></div></div>
-          <div class="cap-line">MAIN INSTRUMENT PANEL</div>
-          <div class="displays mainpanel">
-            <div class="du"><canvas id="pfd" width="360" height="330"></canvas><span class="dul">PFD</span></div>
-            <div class="du"><canvas id="nd" width="360" height="330"></canvas><span class="dul">ND</span></div>
-            <div class="du"><canvas id="eicas" width="300" height="330"></canvas><span class="dul">UPPER DU</span></div>
-            <div id="center"></div>
+      <!-- One rig in 3D: the ceiling with the overhead, the windshield, the
+           main panel and the pedestal. The camera turns the rig to look at
+           one part face-on (js/ui/camera.js). -->
+      <div class="rig" id="rig">
+        <div class="plane ceiling" id="ceiling"><div class="view" id="view-overhead"></div></div>
+        <div class="plane windshield" id="windshield">
+          <canvas id="window" aria-hidden="true"></canvas>
+          <svg class="frame" viewBox="0 0 1800 420" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2024"/><stop offset=".5" stop-color="#2b3137"/><stop offset="1" stop-color="#1e2226"/></linearGradient>
+            </defs>
+            <path fill="url(#fr)" fill-rule="evenodd" d="M0 0H1800V420H0Z
+              M478 34 Q478 22 492 22 H880 Q892 22 892 34 V404 H478 Z
+              M908 34 Q908 22 920 22 H1308 Q1322 22 1322 34 V404 H908 Z
+              M158 118 L440 46 Q452 44 452 56 V404 H188 Z
+              M1642 118 L1360 46 Q1348 44 1348 56 V404 H1612 Z"/>
+            <path d="M892 22 H908 V404 H892Z" fill="#14171a"/>
+            <path d="M478 22 V404 M1322 22 V404" stroke="#3a4248" stroke-width="3"/>
+            <rect x="0" y="0" width="1800" height="12" fill="#121518"/>
+            <g fill="#121518"><rect x="840" y="12" width="120" height="40" rx="6"/><rect x="866" y="52" width="68" height="34" rx="5" fill="#1a1e22"/></g>
+          </svg>
+        </div>
+        <div class="plane dash view" id="view-main">
+          <div class="deck" id="deck">
+            <div class="glare"><div id="mcp" class="mcp"></div></div>
+            <div class="displays mainpanel">
+              <div class="du"><canvas id="pfd" width="360" height="330"></canvas><span class="dul">PFD</span></div>
+              <div class="du"><canvas id="nd" width="360" height="330"></canvas><span class="dul">ND</span></div>
+              <div class="du"><canvas id="eicas" width="300" height="330"></canvas><span class="dul">UPPER DU</span></div>
+              <div id="center"></div>
+            </div>
           </div>
-          <div class="cap-line">FORWARD PEDESTAL · CDU AND CONTROL STAND</div>
+        </div>
+        <div class="plane console view" id="view-pedestal">
           <div class="lower">
             <div id="cdu" class="cdu" tabindex="0"></div>
             <div id="pedestal" class="pedestal"></div>
           </div>
         </div>
+      </div>
+      <div class="lookpad" id="lookpad" aria-label="Look around">
+        <button data-look="overhead" title="Look up at the overhead (1 or ↑)">▲ Overhead</button>
+        <button data-look="main" title="Look forward (2)">Forward</button>
+        <button data-look="pedestal" title="Look down at the CDU and pedestal (3 or ↓)">▼ Pedestal</button>
       </div>
     </section>
 

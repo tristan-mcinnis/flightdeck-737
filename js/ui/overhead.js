@@ -14,7 +14,7 @@
 import { allSwitches } from '../sim/controls.js';
 import { setSwitch, cycleSwitch, dcPowered, ductPressure } from '../sim/aircraft.js';
 import { h, lightFor } from './panels.js';
-import { frame as hwFrame, toggleWidget, rotaryWidget, annunciator, dialGauge, fitZoom } from './hardware.js';
+import { frame as hwFrame, toggleWidget, rotaryWidget, annunciator, dialGauge } from './hardware.js';
 
 const SW = allSwitches();
 // ---------------------------------------------------------------- layout
@@ -244,6 +244,5 @@ export function buildOverhead(root, ctx) {
     h('div', { class: 'oh-cap', text: 'FORWARD OVERHEAD · P5 · above the windshield' }), fwd);
   root.append(inner);
 
-  fitZoom(root, inner, { height: true });
   return (s) => { for (const u of ups) u(s); };
 }

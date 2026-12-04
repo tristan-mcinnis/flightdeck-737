@@ -203,12 +203,18 @@ Lives in js/app/shell.js: shell.state.clock, mirrored to body[data-clock]. Start
 
 Lives in js/app/shell.js: shell.state.view, mirrored to body[data-view]. Starts in `main`.
 
-- `main`: Looking at the panel
+- `main`: Looking forward: windshield, MCP, displays
 - `overhead`: Looking up at the overhead
+- `pedestal`: Looking down at the CDU and pedestal
 
 | from | event | to | condition |
 |---|---|---|---|
 | main | SHOW_OVERHEAD | overhead |  |
 | main | SHOW_MAIN | main |  |
+| main | SHOW_PEDESTAL | pedestal |  |
 | overhead | SHOW_MAIN | main |  |
 | overhead | SHOW_OVERHEAD | overhead |  |
+| overhead | SHOW_PEDESTAL | pedestal |  |
+| pedestal | SHOW_MAIN | main |  |
+| pedestal | SHOW_OVERHEAD | overhead |  |
+| pedestal | SHOW_PEDESTAL | pedestal |  |

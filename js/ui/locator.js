@@ -15,8 +15,8 @@ const REGIONS = [
   { id: 'fwd', view: 'overhead', poly: '34,7 126,7 116,19 44,19', box: [44, 7, 72, 12], src: '.oh-fwd', label: 'Forward overhead' },
   { id: 'mcp', view: 'main', box: [24, 22, 112, 5], src: '#mcp', label: 'Glareshield (MCP)' },
   { id: 'panel', view: 'main', box: [12, 28, 136, 13], src: '.displays', label: 'Main panel' },
-  { id: 'cdu', view: 'main', box: [62, 44, 16, 9], src: '#cdu', label: 'CDU' },
-  { id: 'ped', view: 'main', box: [62, 54, 36, 9], src: '#pedestal', label: 'Pedestal' },
+  { id: 'cdu', view: 'pedestal', box: [62, 44, 16, 9], src: '#cdu', label: 'CDU' },
+  { id: 'ped', view: 'pedestal', box: [62, 54, 36, 9], src: '#pedestal', label: 'Pedestal' },
 ];
 
 export function buildLocator(root, { onPick }) {

@@ -1,11 +1,19 @@
 // The view out of the windshield: sky, horizon, clouds and the ground,
 // drawn flat on a canvas. It moves with pitch, bank and heading, follows
 // your local time of day, and shows the gate, the runway or the cloud layer.
-// It is a cue, not a flight simulator: no terrain, no physics.
+// It is a cue, not a flight simulator: no terrain, no physics. The canvas
+// sits behind the windshield frame; the frame's pillars cover parts of it.
 
-const W = 1200;
-const H = 170;
-const PX_DEG = 7; // pixels per degree of pitch
+const W = 1200; // logical size; the canvas has more pixels on sharp screens
+const H = 280;
+const PX_DEG = 9; // pixels per degree of pitch
+
+// A fake city on the horizon, as headings: [heading, width (deg), height]
+const CITY = Array.from({ length: 60 }, (_, i) => {
+  const r = (k) => { const x = Math.sin(i * 91.17 + k * 13.7) * 24634.6345; return x - Math.floor(x); };
+  const cluster = i < 36 ? 15 : 200;
+  return [cluster + (r(1) - 0.5) * (i < 36 ? 34 : 22), 0.6 + r(2) * 1.6, 6 + r(3) ** 2 * (i < 36 ? 46 : 22)];
+});
 const CLOUD_BASE = 6500; // ft, one broken layer
 const CLOUD_TOP = 8500;
 
@@ -25,8 +33,9 @@ function skyColors(hour) {
 }
 
 export function buildWindow(canvas) {
-  canvas.width = W;
-  canvas.height = H;
+  const k = Math.min(2, typeof devicePixelRatio === 'number' ? Math.max(1, devicePixelRatio) : 1);
+  canvas.width = W * k;
+  canvas.height = H * k;
   const g = canvas.getContext('2d');
   let drift = 0;
   let lastT = null;
@@ -40,6 +49,7 @@ export function buildWindow(canvas) {
     if (lastT != null) drift += (s.t - lastT) * (ac.ias / 60);
     lastT = s.t;
 
+    g.setTransform(k, 0, 0, k, 0, 0);
     g.save();
     g.clearRect(0, 0, W, H);
     // rotate the world about the view centre: bank right tilts the horizon left side up
@@ -47,7 +57,7 @@ export function buildWindow(canvas) {
     const cy = H * 0.55;
     g.translate(cx, cy);
     g.rotate((-ac.bank * Math.PI) / 180);
-    const hy = (ac.pitch - (ac.onGround ? 0 : 0)) * PX_DEG + Math.min(18, agl / 900); // horizon drops a little with height
+    const hy = ac.pitch * PX_DEG + Math.min(24, agl / 700); // horizon drops a little with height
     const span = W * 1.6;
 
     // sky
@@ -56,6 +66,19 @@ export function buildWindow(canvas) {
     sky.addColorStop(1, hor);
     g.fillStyle = sky;
     g.fillRect(-span, hy - 900, span * 2, 900);
+    // the sun: east in the morning, west in the evening, glare near the horizon
+    const sunHdg = hour < 12 ? 95 : 265;
+    const sdh = ((sunHdg - ac.hdg + 540) % 360) - 180;
+    if (light > 0 && Math.abs(sdh) < 80) {
+      const sx = sdh * PX_DEG * 1.2;
+      const sy = hy - (light === 1 ? 120 : 26);
+      const glow = g.createRadialGradient(sx, sy, 4, sx, sy, light === 1 ? 260 : 420);
+      glow.addColorStop(0, 'rgba(255,248,225,.95)');
+      glow.addColorStop(0.08, 'rgba(255,225,170,.55)');
+      glow.addColorStop(1, 'rgba(255,200,140,0)');
+      g.fillStyle = glow;
+      g.fillRect(sx - 500, sy - 500, 1000, 1000);
+    }
     if (light < 0.3) { // stars
       g.fillStyle = '#ffffffaa';
       for (const [h0, sz] of CLOUDS) {
@@ -71,6 +94,25 @@ export function buildWindow(canvas) {
     gr.addColorStop(1, shade(haze, -0.35));
     g.fillStyle = gr;
     g.fillRect(-span, hy, span * 2, 900);
+    // city on the horizon, hazy with distance
+    if (agl < 9000) {
+      const fade = 1 - agl / 9000;
+      for (const [h0, wd, ht] of CITY) {
+        const dh = ((h0 - ac.hdg + 540) % 360) - 180;
+        const x = dh * PX_DEG * 1.2;
+        if (Math.abs(x) > span) continue;
+        const bw = wd * PX_DEG;
+        const bh = ht * fade * 0.9;
+        g.globalAlpha = (light > 0.3 ? 0.75 : 0.9) * fade;
+        g.fillStyle = light > 0.3 ? shade(mix(haze, hor, 0.5), -0.12) : '#14161e';
+        g.fillRect(x, hy - bh, bw, bh);
+        g.globalAlpha = 1;
+        if (light <= 0.45) {
+          g.fillStyle = `rgba(255,214,140,${0.7 * fade})`;
+          for (let wy = hy - bh + 3; wy < hy - 2; wy += 4) for (let wx = x + 1; wx < x + bw - 1; wx += 3) if ((wx * 7 + wy * 13) % 5 < 2) g.fillRect(wx, wy, 1, 1);
+        }
+      }
+    }
 
     // cloud layer: above you when below the base, a floor when above the tops
     const layer = ac.alt < CLOUD_BASE ? 'above' : ac.alt > CLOUD_TOP ? 'below' : 'in';
@@ -100,8 +142,6 @@ export function buildWindow(canvas) {
     if (layer === 'in') { g.fillStyle = `rgba(200,206,214,${0.55 + 0.25 * light})`; g.fillRect(0, 0, W, H); }
     // night: dim everything a touch
     if (light < 0.3) { g.fillStyle = 'rgba(0,0,10,.25)'; g.fillRect(0, 0, W, H); }
-
-    frame(g);
   };
 }
 
@@ -173,19 +213,6 @@ function gate(g, hy, light) {
   g.fill();
 }
 
-function frame(g) {
-  // window posts and the top of the glareshield
-  g.fillStyle = '#20262c';
-  for (const x of [W * 0.25, W * 0.5, W * 0.75]) {
-    g.beginPath();
-    g.moveTo(x - 9, 0); g.lineTo(x + 9, 0); g.lineTo(x + 5, H); g.lineTo(x - 5, H);
-    g.fill();
-  }
-  g.fillStyle = '#2a3037';
-  g.fillRect(0, 0, W, 6);
-  g.fillRect(0, H - 4, W, 4);
-}
-
 function mix(a, b, t) {
   const pa = hex(a); const pb = hex(b);
   return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',')})`;
@@ -194,6 +221,7 @@ function shade(a, t) {
   return `rgb(${hex(a).map((v) => Math.round(Math.max(0, Math.min(255, v * (1 + t))))).join(',')})`;
 }
 function hex(c) {
+  if (c.startsWith('rgb')) return c.slice(c.indexOf('(') + 1, -1).split(',').map(Number);
   const n = parseInt(c.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }

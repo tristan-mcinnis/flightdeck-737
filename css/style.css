@@ -57,11 +57,10 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 .view[hidden] { display: none !important; }
 
 @media (max-width: 1250px) {
-  .layout { grid-template-columns: 1fr; padding-bottom: 150px; }
+  .layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   /* phones: the panels keep a readable size and scroll sideways */
-  #view-main, #view-overhead { overflow-x: auto !important; }
   .topbar { flex-wrap: wrap; }
   .views { margin-left: 0; }
 }
@@ -72,7 +71,7 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 .panel .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 
 /* ---------- overhead: a scaled replica of the 737NG overhead */
-#view-overhead { padding: 6px 0 4px; overflow: hidden; }
+#view-overhead { padding: 0; }
 .oh {
   width: max-content; margin: 0 auto; padding: 8px 10px 12px;
   background: #1c2024; border-radius: 14px 14px 6px 6px;
@@ -224,9 +223,26 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 @keyframes hlpulse { 50% { background-color: #3d3612 !important; } }
 
 /* ---------- main view: glareshield, instrument panel, pedestal */
-#view-main { padding: 0 0 10px; overflow: hidden; }
-.windscreen { margin: -8px -10px 0; border-radius: 6px 6px 0 0; overflow: hidden; background: #20262c; line-height: 0; box-shadow: inset 0 -6px 12px #0008; }
-.windscreen canvas { width: 100%; height: auto; aspect-ratio: 1200 / 170; display: block; }
+/* ---------- the cockpit scene: one rig of planes in 3D (js/ui/camera.js) */
+.cockpit { position: relative; overflow: hidden; height: 70vh; perspective: 1700px; perspective-origin: 50% 50%;
+  background: radial-gradient(ellipse at 50% 30%, #2a3036, #121417 75%); border-radius: 10px; box-shadow: inset 0 0 0 1px #000; }
+.rig { position: absolute; left: 0; top: 0; width: 1800px; transform-origin: 0 0; transform-style: preserve-3d;
+  transition: transform .75s cubic-bezier(.3, .7, .15, 1); will-change: transform; }
+.plane { width: 1800px; display: flex; justify-content: center; backface-visibility: hidden; }
+.ceiling { transform-origin: 50% 100%; padding: 40px 0 22px;
+  background: linear-gradient(180deg, #23282d, #3a4147 70%, #2a2f34); box-shadow: inset 0 -10px 20px #0007; }
+.ceiling .oh { box-shadow: 0 0 0 10px #1d2125, 0 0 40px #000c; border-radius: 4px; }
+.windshield { position: relative; height: 420px; }
+.windshield canvas { position: absolute; left: 140px; top: 20px; width: 1520px; height: 386px; }
+.windshield .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dash { padding: 0 0 18px; background: linear-gradient(180deg, #1a1e22 0, #2d3338 40px, #262b30); }
+.dash .deck { background: none; box-shadow: none; padding: 0 10px; gap: 8px; }
+.dash .glare { box-shadow: 0 12px 24px #000a, inset 0 1px 0 #ffffff14; margin: 0 -40px; padding: 12px 54px 14px; border-radius: 40px 40px 6px 6px; }
+.console { transform-origin: 50% 0; padding: 14px 0 30px; background: linear-gradient(180deg, #2b3136, #1b1f23); }
+.console .lower { width: 1240px; }
+.lookpad { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; flex-direction: column; gap: 4px; }
+.lookpad button { background: #111417d9; border: 1px solid #39424c; color: #c9d1d9; border-radius: 6px; padding: 5px 10px; font-size: 11px; text-align: left; backdrop-filter: blur(4px); }
+.lookpad button.on { border-color: var(--amber); color: var(--amber); }
 .deck { width: max-content; margin: 0 auto; padding: 8px 10px 14px; background: #1c2024; border-radius: 6px 6px 14px 14px; box-shadow: 0 10px 30px #0008, inset 0 0 0 1px #000; display: flex; flex-direction: column; gap: 4px; }
 .cap-line { font: 600 10px/1 var(--sans); letter-spacing: .16em; color: #78848f; margin: 6px 4px 2px; }
 
@@ -509,13 +525,13 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 }
 
 /* Clock state from the shell machine (body[data-clock]) */
-body[data-clock="paused"] .cockpit { position: relative; }
 body[data-clock="paused"] .cockpit::before {
   content: 'Paused. Press Space or 1× to resume.';
-  position: sticky; top: 8px; z-index: 5; display: block; width: max-content; margin: 0 auto 8px;
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: block; width: max-content;
   padding: 6px 14px; border-radius: 6px; background: #c9a227; color: #1a1d21; font-weight: 600; font-size: 13px;
 }
 body[data-clock="paused"] .displays canvas { filter: saturate(0.4) brightness(0.8); }
 
 .ghost.icon { padding: 4px 8px; }
 #btnMute:not(.on) { opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .rig { transition: none; } }

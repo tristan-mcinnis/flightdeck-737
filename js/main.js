@@ -5,7 +5,7 @@ import { createCdu } from './cdu/cdu.js';
 import { loadPreset } from './drills/presets.js';
 import { startDrill, updateDrill, drillScore } from './drills/drills.js';
 import { buildMcp, buildPedestal, buildCenter } from './ui/panels.js';
-import { fitZoom } from './ui/hardware.js';
+import { createCamera, viewOf } from './ui/camera.js';
 import { buildOverhead, whereIs } from './ui/overhead.js';
 import { buildLocator } from './ui/locator.js';
 import { buildCdu } from './ui/cduView.js';
@@ -84,7 +84,8 @@ app.start = (drill, mode, opts = {}) => {
   app.seenMistakes = mistakeCount();
   app.send('session', 'START_DRILL');
   const first = drill.steps[0]?.target ?? '';
-  app.setView?.(first.startsWith('sw:') ? 'overhead' : 'main');
+  const firstEl = first === 'cdu' ? document.getElementById('cdu') : document.querySelector(`[data-target="${CSS.escape(first)}"]`);
+  app.setView?.(first.startsWith('cdu') ? 'pedestal' : viewOf(firstEl) ?? 'main');
   app.send('overlay', 'CLOSE');
   app.send('clock', 'RESUME');
 };
@@ -138,7 +139,6 @@ const upOverhead = buildOverhead($('view-overhead'), ctx);
 const upMcp = buildMcp($('mcp'), ctx);
 const upPed = buildPedestal($('pedestal'), ctx);
 const upCenter = buildCenter($('center'), ctx);
-fitZoom($('view-main'), $('deck'), { max: 1.15 });
 const upCdu = buildCdu($('cdu'), ctx);
 const upSide = buildSide($('side'), app);
 const upMenu = buildMenu($('menu'), app);
@@ -185,6 +185,8 @@ function upCoach() {
 // Make the page match the shell state (buttons, hidden views).
 function syncShell() {
   const v = app.shell.state.view;
+  if (camera.view !== v) camera.look(v);
+  for (const b of document.querySelectorAll('#lookpad button')) b.classList.toggle('on', b.dataset.look === v);
   for (const b of document.querySelectorAll('#views button')) b.classList.toggle('on', b.dataset.view === v);
   const paused = app.shell.state.clock === 'paused';
   for (const x of document.querySelectorAll('#speedSeg button')) {
@@ -193,23 +195,18 @@ function syncShell() {
   }
   $('btnMenu').classList.toggle('on', app.shell.state.overlay === 'open');
 }
-// One continuous cockpit: the overhead above the windshield, then the
-// glareshield, panel and pedestal. The view machine says which part you are
-// looking at; picking a part scrolls to it, and scrolling updates the machine.
-const SECTIONS = { overhead: 'view-overhead', main: 'view-main' };
+// The pilot's eye: the camera looks at one part of the cockpit face-on.
+// The view machine holds which part; the camera follows it.
+const camera = createCamera({ scene: $('cockpit'), rig: $('rig'), ceiling: $('ceiling'), windshield: $('windshield'), dash: $('view-main'), consoleEl: $('view-pedestal') });
+const VIEW_EVENT = { overhead: 'SHOW_OVERHEAD', main: 'SHOW_MAIN', pedestal: 'SHOW_PEDESTAL' };
 const setView = (v) => {
-  app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
-  const top = $(SECTIONS[v]).getBoundingClientRect().top + window.scrollY - (document.querySelector('.topbar').offsetHeight + 4);
-  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  app.send('view', VIEW_EVENT[v] ?? 'SHOW_MAIN');
 };
 app.setView = setView;
-function viewFromScroll() {
-  const mid = window.innerHeight * 0.45;
-  const oh = $('view-overhead').getBoundingClientRect();
-  const v = oh.bottom > mid ? 'overhead' : 'main';
-  if (v !== app.view) app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
-}
-window.addEventListener('scroll', viewFromScroll, { passive: true });
+app.camera = camera;
+const ORDER = ['overhead', 'main', 'pedestal'];
+const lookBy = (d) => setView(ORDER[Math.max(0, Math.min(2, ORDER.indexOf(app.view) + d))]);
+for (const b of document.querySelectorAll('#lookpad button')) b.addEventListener('click', () => setView(b.dataset.look));
 const syncMute = () => { $('btnMute').textContent = app.sound.muted ? '🔇' : '🔊'; $('btnMute').classList.toggle('on', !app.sound.muted); };
 $('btnMute').addEventListener('click', () => { app.sound.toggle(); syncMute(); });
 syncMute();
@@ -235,6 +232,9 @@ document.addEventListener('keydown', (e) => {
   switch (e.key) {
     case '1': setView('overhead'); break;
     case '2': setView('main'); break;
+    case '3': setView('pedestal'); break;
+    case 'ArrowUp': e.preventDefault(); lookBy(-1); break;
+    case 'ArrowDown': e.preventDefault(); lookBy(1); break;
     case 't': case 'T': press(s, 'toga'); break;
     case 'd': press(s, 'apDisconnect'); break;
     case 'D': press(s, 'atDisconnect'); break;
@@ -278,9 +278,8 @@ function highlight() {
   if (!el) return;
   el.classList.add('hl');
   lastHl.el = el;
-  const r = el.getBoundingClientRect();
-  const docked = $('side') && getComputedStyle($('side')).position === 'fixed' ? $('side').offsetHeight : 0;
-  if (r.top < 60 || r.bottom > window.innerHeight - docked) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const v = viewOf(el);
+  if (v !== app.view) setView(v);
 }
 
 // Sim and drill state on <body data-*>, for CSS, tests and agents.
