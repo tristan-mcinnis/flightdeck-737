@@ -16,7 +16,8 @@ Then open http://localhost:5737. (`npm start` runs `serve.py`, a static server t
 - **Overhead systems.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
 - **MCP.** F/D, A/T ARM, N1, SPEED, VNAV, LVL CHG, HDG SEL, LNAV, VOR LOC, APP, ALT HOLD, V/S, ALT INTV, SPD INTV, CMD A/B and the disengage bar. Click a window to type a value, or scroll on it.
 - **CDU.** IDENT, POS INIT, RTE (origin, destination, runway, airways), DEP/ARR, LEGS (direct-to, discontinuities, constraints), PERF INIT, N1 LIMIT, TAKEOFF REF, APPROACH REF, CLB, CRZ, DES and PROG. It uses MOD and EXEC like the real unit. Click the CDU, then type on your keyboard.
-- **Pedestal.** Thrust levers, TO/GA, start levers, flaps (placard speeds shown), gear, speed brake, parking brake, autobrake and transponder.
+- **Panel + CDU view.** Laid out like the flight deck: the MCP on the glareshield, the displays and the center panel (gear lever, gear lights, autobrake, flap gauge) below it, then the CDU and the control stand.
+- **Control stand.** Thrust levers you drag (TO/GA and A/T disconnect on the grips), speed brake, flap lever with placard speeds, start levers, parking brake, transponder and the A/P disconnect on the control wheel.
 - **Displays.** A simple PFD with FMA, speed and altitude tapes, flap bugs and ILS deviation. An ND map (click it to change range). An engine display.
 
 ## Drills
@@ -53,7 +54,7 @@ Plain ES modules with no build step and no dependencies.
 - `js/cdu/cdu.js`: CDU pages and keys.
 - `js/drills/`: drill steps and starting presets.
 - `js/app/`: the app shell machines (`shell.js`) and the agent API (`agent.js`).
-- `js/ui/`: the overhead replica (`overhead.js`, layout table at the top), the flight deck map (`locator.js`), MCP and pedestal panels, CDU view, canvas displays and the side panel.
+- `js/ui/`: shared cockpit hardware widgets (`hardware.js`: toggles, rotary knobs, levers, MCP knobs, lights, gauges), the overhead replica (`overhead.js`, layout table at the top), the flight deck map (`locator.js`), the MCP, center panel and pedestal (`panels.js`), CDU view, canvas displays and the side panel.
 
 ### State machines
 

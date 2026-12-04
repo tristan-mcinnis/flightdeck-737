@@ -27,15 +27,21 @@
     <section class="cockpit" id="cockpit">
       <div class="view" id="view-overhead" hidden></div>
       <div class="view" id="view-main">
-        <div id="mcp" class="mcp"></div>
-        <div class="displays">
-          <canvas id="pfd" width="360" height="330"></canvas>
-          <canvas id="nd" width="360" height="330"></canvas>
-          <canvas id="eicas" width="300" height="330"></canvas>
-        </div>
-        <div class="lower">
-          <div id="cdu" class="cdu" tabindex="0"></div>
-          <div id="pedestal" class="pedestal"></div>
+        <div class="deck" id="deck">
+          <div class="cap-line">GLARESHIELD · MODE CONTROL PANEL</div>
+          <div class="glare"><div id="mcp" class="mcp"></div></div>
+          <div class="cap-line">MAIN INSTRUMENT PANEL</div>
+          <div class="displays mainpanel">
+            <div class="du"><canvas id="pfd" width="360" height="330"></canvas><span class="dul">PFD</span></div>
+            <div class="du"><canvas id="nd" width="360" height="330"></canvas><span class="dul">ND</span></div>
+            <div class="du"><canvas id="eicas" width="300" height="330"></canvas><span class="dul">UPPER DU</span></div>
+            <div id="center"></div>
+          </div>
+          <div class="cap-line">FORWARD PEDESTAL · CDU AND CONTROL STAND</div>
+          <div class="lower">
+            <div id="cdu" class="cdu" tabindex="0"></div>
+            <div id="pedestal" class="pedestal"></div>
+          </div>
         </div>
       </div>
     </section>

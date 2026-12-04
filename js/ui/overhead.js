@@ -14,16 +14,9 @@
 import { allSwitches } from '../sim/controls.js';
 import { setSwitch, cycleSwitch, dcPowered, ductPressure } from '../sim/aircraft.js';
 import { h, lightFor } from './panels.js';
+import { frame as hwFrame, toggleWidget, rotaryWidget, annunciator, dialGauge, fitZoom } from './hardware.js';
 
 const SW = allSwitches();
-const NS = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs = {}, ...kids) => {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  for (const k of kids) el.append(k);
-  return el;
-};
-
 // ---------------------------------------------------------------- layout
 // Each plate: area (CSS grid area), title, and groups. A group is a framed
 // box (white line with its name in the line, like the real panel) holding
@@ -91,89 +84,31 @@ export function whereIs(target) {
   }
   if (target.startsWith('mcp:')) return 'Glareshield · MCP';
   if (target === 'cdu' || target.startsWith('cdu:')) return 'CDU · front of the pedestal';
-  if (target.startsWith('ped:toga') || target.startsWith('ped:thrust')) return 'Pedestal · thrust levers';
+  if (target.startsWith('ped:toga') || target.startsWith('ped:thrust')) return 'Control stand · thrust levers';
   if (target.startsWith('ped:apDisconnect') || target.startsWith('ped:yoke')) return 'Control wheel';
-  if (target.startsWith('ped:flaps')) return 'Pedestal · flap lever';
+  if (target.startsWith('ped:flaps')) return 'Control stand · flap lever';
   if (target.startsWith('ped:gear')) return 'Main panel · gear lever';
+  if (target.startsWith('ped:autobrake')) return 'Main panel · autobrake';
+  if (target.startsWith('ped:xpdr')) return 'Aft pedestal · transponder';
+  if (target.startsWith('ped:speedbrake')) return 'Control stand · speed brake';
+  if (target.startsWith('ped:startLever')) return 'Control stand · start levers';
+  if (target.startsWith('ped:parkBrake')) return 'Control stand · parking brake';
   if (target.startsWith('ped:')) return 'Pedestal';
   return null;
 }
 
 // ---------------------------------------------------------------- widgets
 
-const SHORT = { 'STROBE&STEADY': 'STROBE &\nSTEADY', 'ALT RPTG OFF': 'ALT RPTG\nOFF', 'IGN L': 'IGN L', 'IGN R': 'IGN R' };
-
-function annunciator(id) {
-  const el = h('div', { class: 'ann' });
+const opts = (id, ctx) => {
+  const def = SW[id];
   return {
-    el,
-    update(s) {
-      const l = lightFor(s, id);
-      if (!l) return;
-      el.textContent = l.text;
-      el.className = `ann ${l.color}${l.on ? ' on' : ''}${l.flash ? ' flash' : ''}`;
-    },
+    ctx, target: `sw:${id}`, label: def.label, help: def.help, guarded: def.guarded, positions: def.positions,
+    get: (s) => s.sw[id], set: (v) => setSwitch(ctx.s, id, v),
   };
-}
+};
 
 function frame(id, def, ...kids) {
-  return h('div', {
-    class: `ctl ${def.kind}${def.guarded ? ' guarded' : ''}`,
-    'data-target': `sw:${id}`,
-    'data-help': `${def.label}: ${def.help}`,
-  }, h('div', { class: 'name', text: def.label }), ...kids);
-}
-
-function toggleControl(id, def, ctx) {
-  const [off, on] = def.positions;
-  const lever = h('button', {
-    class: 'bat', 'aria-label': `${def.label}: switch`,
-    onclick: () => setSwitch(ctx.s, id, ctx.s.sw[id] === on ? off : on),
-  }, h('span', { class: 'nut' }), h('span', { class: 'handle' }), def.guarded ? h('span', { class: 'guard' }) : null);
-  const up = h('div', { class: 'p up', text: on });
-  const dn = h('div', { class: 'p dn', text: off });
-  const el = frame(id, def, up, lever, dn);
-  return {
-    el,
-    update(s) {
-      const isOn = s.sw[id] === on;
-      lever.classList.toggle('on', isOn);
-      up.classList.toggle('sel', isOn);
-      dn.classList.toggle('sel', !isOn);
-    },
-  };
-}
-
-function rotaryControl(id, def, ctx) {
-  const n = def.positions.length;
-  const span = Math.min(150, 50 * (n - 1));
-  const angles = def.positions.map((_, i) => (n === 1 ? 0 : -span / 2 + (i * span) / (n - 1)));
-  const R = 37;
-  const dial = h('div', { class: 'dial' });
-  const labels = def.positions.map((p, i) => {
-    const a = (angles[i] * Math.PI) / 180;
-    const b = h('button', {
-      class: 'stop', 'aria-label': `${def.label} ${p}`,
-      style: `left:${54 + Math.sin(a) * R}px;top:${46 - Math.cos(a) * R}px`,
-      onclick: () => setSwitch(ctx.s, id, p),
-    }, SHORT[p] ?? p);
-    dial.append(b);
-    return b;
-  });
-  const knob = h('div', { class: 'knob' }, h('span', { class: 'ptr' }));
-  const left = h('button', { class: 'half l', 'aria-label': `${def.label}: turn left`, onclick: () => cycleSwitch(ctx.s, id, -1) });
-  const right = h('button', { class: 'half r', 'aria-label': `${def.label}: turn right`, onclick: () => cycleSwitch(ctx.s, id, 1) });
-  dial.append(knob, left, right);
-  dial.addEventListener('wheel', (e) => { e.preventDefault(); cycleSwitch(ctx.s, id, e.deltaY > 0 ? 1 : -1); }, { passive: false });
-  const el = frame(id, def, dial);
-  return {
-    el,
-    update(s) {
-      const i = def.positions.indexOf(s.sw[id]);
-      knob.style.transform = `rotate(${angles[i] ?? 0}deg)`;
-      labels.forEach((b, k) => b.classList.toggle('on', k === i));
-    },
-  };
+  return hwFrame({ target: `sw:${id}`, label: def.label, help: def.help, kind: def.kind, guarded: def.guarded }, ...kids);
 }
 
 function numberControl(id, def, ctx) {
@@ -196,11 +131,10 @@ function numberControl(id, def, ctx) {
 
 function control(id, ctx) {
   const def = SW[id];
-  const w = def.kind === 'toggle' ? toggleControl(id, def, ctx) : def.kind === 'number' ? numberControl(id, def, ctx) : rotaryControl(id, def, ctx);
+  const w = def.kind === 'toggle' ? toggleWidget(opts(id, ctx)) : def.kind === 'number' ? numberControl(id, def, ctx) : rotaryWidget(opts(id, ctx));
   const ups = [w.update];
-  const probe = lightFor(ctx.s, id);
-  if (probe) {
-    const a = annunciator(id);
+  if (lightFor(ctx.s, id)) {
+    const a = annunciator((s) => lightFor(s, id));
     // lights sit above the switch they belong to, as on the real panel
     w.el.insertBefore(a.el, w.el.children[1]);
     ups.push(a.update);
@@ -217,41 +151,10 @@ function control(id, ctx) {
 
 // ---------------------------------------------------------------- readouts
 
-function dialGauge({ label, min, max, ticks, unit, needles }) {
-  const W = 92;
-  const C = 46;
-  const ang = (v) => -120 + ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 240;
-  const g = svg('svg', { viewBox: `0 0 ${W} ${W}`, class: 'gauge-svg' });
-  g.append(svg('circle', { cx: C, cy: C, r: 44, class: 'bezel' }), svg('circle', { cx: C, cy: C, r: 38, class: 'dialface' }));
-  for (const t of ticks) {
-    const a = (ang(t) * Math.PI) / 180;
-    g.append(svg('line', { x1: C + Math.sin(a) * 31, y1: C - Math.cos(a) * 31, x2: C + Math.sin(a) * 37, y2: C - Math.cos(a) * 37, class: 'tick' }));
-    const tx = svg('text', { x: C + Math.sin(a) * 24, y: C - Math.cos(a) * 24 + 3, class: 'tnum' });
-    tx.textContent = unit === 'egt' ? String(t / 100) : String(t);
-    g.append(tx);
-  }
-  const cap = svg('text', { x: C, y: C + 20, class: 'gcap' });
-  cap.textContent = label;
-  g.append(cap);
-  const hands = needles.map((n) => {
-    const line = svg('line', { x1: C, y1: C + 6, x2: C, y2: C - 34, class: `needle ${n.cls ?? ''}` });
-    const tag = svg('text', { x: C, y: C - 22, class: 'ntag' });
-    tag.textContent = n.tag ?? '';
-    const grp = svg('g', {}, line, tag);
-    g.append(grp);
-    return { grp, get: n.get };
-  });
-  g.append(svg('circle', { cx: C, cy: C, r: 4, class: 'hub' }));
-  return {
-    el: g,
-    update(s) { for (const n of hands) n.grp.setAttribute('transform', `rotate(${ang(n.get(s))} ${C} ${C})`); },
-  };
-}
-
 function readout(key) {
   switch (key) {
     case '#apuegt': {
-      const d = dialGauge({ label: 'EGT', min: 0, max: 1000, ticks: [0, 200, 400, 600, 800, 1000], unit: 'egt', needles: [{ get: (s) => s.apu.egt }] });
+      const d = dialGauge({ label: 'EGT', min: 0, max: 1000, ticks: [0, 200, 400, 600, 800, 1000], tickText: (t) => String(t / 100), needles: [{ get: (s) => s.apu.egt }] });
       return { el: h('div', { class: 'readout', 'data-help': 'APU exhaust gas temperature (°C x100). It rises as the APU lights, then settles.' }, h('div', { class: 'name', text: 'APU EGT' }), d.el), update: d.update };
     }
     case '#duct': {
@@ -341,23 +244,6 @@ export function buildOverhead(root, ctx) {
     h('div', { class: 'oh-cap', text: 'FORWARD OVERHEAD · P5 · above the windshield' }), fwd);
   root.append(inner);
 
-  // Scale the whole panel to the space we have, like a photo, not a web
-  // page: fit the width and the visible height (minus the top bar and a
-  // drill panel docked at the bottom on narrow windows).
-  const fit = () => {
-    inner.style.zoom = '1';
-    const natW = inner.scrollWidth;
-    const natH = inner.scrollHeight;
-    const side = document.getElementById('side');
-    const docked = side && getComputedStyle(side).position === 'fixed' ? side.offsetHeight : 0;
-    const top = document.querySelector('.topbar')?.offsetHeight ?? 0;
-    const availW = root.clientWidth - 16;
-    const availH = window.innerHeight - top - docked - 28;
-    if (natW > 0 && availW > 0) inner.style.zoom = String(Math.max(0.5, Math.min(1.25, availW / natW, availH / natH)));
-  };
-  new ResizeObserver(fit).observe(root);
-  window.addEventListener('resize', fit);
-  setTimeout(fit, 300); // after the drill panel has its height
-  fit();
+  fitZoom(root, inner, { height: true });
   return (s) => { for (const u of ups) u(s); };
 }

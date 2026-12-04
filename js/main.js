@@ -4,7 +4,8 @@ import { createAircraft, tick, press, setSwitch, stepFlaps } from './sim/aircraf
 import { createCdu } from './cdu/cdu.js';
 import { loadPreset } from './drills/presets.js';
 import { startDrill, updateDrill, drillScore } from './drills/drills.js';
-import { buildMcp, buildPedestal } from './ui/panels.js';
+import { buildMcp, buildPedestal, buildCenter } from './ui/panels.js';
+import { fitZoom } from './ui/hardware.js';
 import { buildOverhead } from './ui/overhead.js';
 import { buildLocator } from './ui/locator.js';
 import { buildCdu } from './ui/cduView.js';
@@ -91,6 +92,8 @@ reset('coldDark');
 const upOverhead = buildOverhead($('view-overhead'), ctx);
 const upMcp = buildMcp($('mcp'), ctx);
 const upPed = buildPedestal($('pedestal'), ctx);
+const upCenter = buildCenter($('center'), ctx);
+fitZoom($('view-main'), $('deck'), { max: 1.15 });
 const upCdu = buildCdu($('cdu'), ctx);
 const upSide = buildSide($('side'), app);
 const upMenu = buildMenu($('menu'), app);
@@ -228,6 +231,7 @@ function step(dt) {
   upOverhead(s);
   upMcp(s);
   upPed(s);
+  upCenter(s);
   upCdu(s);
   upSide(s);
   upMenu();
