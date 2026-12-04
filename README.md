@@ -18,7 +18,7 @@ Then open http://localhost:5737. (`npm start` runs `serve.py`, a static server t
 
 - **Pilot's eye view.** The cockpit is drawn in 3D from the captain's seat: the overhead above you, the windshield, the glareshield and displays, the pedestal below. Look up, forward or down with `1` `2` `3`, the arrow keys, the buttons in the corner or the map in the top bar. The part you look at faces you flat, so every control can be clicked; the rest stays around it at its angle. In Learn mode the camera turns to the next control.
 - **Overhead panel.** Drawn as a scaled replica of the 737NG overhead, with the panels where they are in the aircraft (aft overhead with the IRS, forward overhead P5).
-- **Windshield.** A simple view out of the window (made-up scenery, a city on the horizon): sky, horizon and clouds that move with pitch, bank and heading, the gate or the runway on the ground, a cloud layer at 6500 to 8500 ft, and the sky follows your local time of day.
+- **Windshield.** A photo backdrop out of the window (made-up scenery): the gate, the runway, cruise above a cloud layer, or the ground on approach. It crossfades as you move between them, shifts with pitch, tilts with bank, pans with heading, and is tinted for your local time of day. There is a cloud layer at 6500 to 8500 ft.
 - **Overhead systems.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
 - **MCP.** F/D, A/T ARM, N1, SPEED, VNAV, LVL CHG, HDG SEL, LNAV, VOR LOC, APP, ALT HOLD, V/S, ALT INTV, SPD INTV, CMD A/B and the disengage bar. Click a window to type a value, or scroll on it.
 - **CDU.** IDENT, POS INIT, RTE (origin, destination, runway, airways), DEP/ARR, LEGS (direct-to, discontinuities, constraints), PERF INIT, N1 LIMIT, TAKEOFF REF, APPROACH REF, CLB, CRZ, DES and PROG. It uses MOD and EXEC like the real unit. Click the CDU, then type on your keyboard.
@@ -86,6 +86,10 @@ Run the tests with:
 ```bash
 npm test
 ```
+
+### Windshield images
+
+The four backdrops in `assets/exterior/` (`gate`, `runway`, `cruise`, `approach`) were made with an AI image model (OpenAI GPT Image 2) for this project in December 2026. They show no real airport, airline or aircraft. Each is cropped to 3:1 (2400x800) with the horizon level at 55% from the top, so they line up when one fades into the next, and saved as WebP. `js/ui/window.js` picks one from the aircraft state and draws it.
 
 ## License and disclaimer
 

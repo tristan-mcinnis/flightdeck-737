@@ -1,35 +1,80 @@
-// The view out of the windshield: sky, horizon, clouds and the ground,
-// drawn flat on a canvas. It moves with pitch, bank and heading, follows
-// your local time of day, and shows the gate, the runway or the cloud layer.
-// It is a cue, not a flight simulator: no terrain, no physics. The canvas
-// sits behind the windshield frame; the frame's pillars cover parts of it.
+// The view out of the windshield: one of four photo backdrops (gate,
+// runway, cruise, approach) picked from the aircraft state, with a
+// crossfade between them. The picture moves with pitch, bank and heading,
+// and is tinted for your local time of day. It is a cue, not a flight
+// simulator: no terrain, no physics. The canvas sits behind the windshield
+// frame; the frame's pillars cover parts of it.
+//
+// Every backdrop is 3:1 with the horizon level at 55% from the top, so
+// they line up when one fades into the next. See README "Windshield images".
 
 const W = 1200; // logical size; the canvas has more pixels on sharp screens
 const H = 280;
 const PX_DEG = 9; // pixels per degree of pitch
-
-// A fake city on the horizon, as headings: [heading, width (deg), height]
-const CITY = Array.from({ length: 60 }, (_, i) => {
-  const r = (k) => { const x = Math.sin(i * 91.17 + k * 13.7) * 24634.6345; return x - Math.floor(x); };
-  const cluster = i < 36 ? 15 : 200;
-  return [cluster + (r(1) - 0.5) * (i < 36 ? 34 : 22), 0.6 + r(2) * 1.6, 6 + r(3) ** 2 * (i < 36 ? 46 : 22)];
-});
+const IH = 560; // backdrop height on the canvas (logical px)
+const IW = IH * 3; // backdrop width; the image and its mirror make one seamless 360 deg strip
+const PX_HDG = (IW * 2) / 360; // pixels per degree of heading
+const HORIZON = 0.55; // horizon height in every backdrop, from the top
+const FADE_MS = 1200;
 const CLOUD_BASE = 6500; // ft, one broken layer
 const CLOUD_TOP = 8500;
+const NAMES = ['gate', 'runway', 'cruise', 'approach'];
 
-// Deterministic clouds around the compass: [heading, size, height offset]
-const CLOUDS = Array.from({ length: 34 }, (_, i) => {
+// Stars for the night sky: [x (0..1 of the strip), height above the horizon]
+const STARS = Array.from({ length: 60 }, (_, i) => {
   const r = (k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-  return [r(1) * 360, 40 + r(2) * 90, r(3) * 2 - 1, 0.55 + r(4) * 0.4];
+  return [r(1), 30 + r(2) * 260];
 });
 
-function skyColors(hour) {
-  // [top, horizon, ground haze, light (0 night .. 1 day)]
-  if (hour < 5 || hour >= 21) return ['#03060d', '#0f1a2e', '#0b0f15', 0];
-  if (hour < 7) return ['#1b2a4a', '#e59a6a', '#2a2a2e', 0.45];
-  if (hour < 17) return ['#2e6fb8', '#a9d1f0', '#5d6b55', 1];
-  if (hour < 19) return ['#2c4f86', '#f0b27a', '#4f5244', 0.6];
-  return ['#0c1630', '#6a4a6a', '#1c1e22', 0.2];
+// Time of day: a multiply tint over the picture (null in daylight) and how light it is.
+function daylight(hour) {
+  if (hour < 5 || hour >= 21) return { tint: '#1a2038', light: 0 };
+  if (hour < 7) return { tint: '#b08a90', light: 0.45 };
+  if (hour < 17) return { tint: null, light: 1 };
+  if (hour < 19) return { tint: '#ffd6b0', light: 0.8 };
+  return { tint: '#6a5878', light: 0.25 };
+}
+
+// Which backdrop fits the state. Exported for tests.
+export function pickBackdrop(s, prev = null) {
+  const ac = s.ac;
+  if (ac.onGround) {
+    // the gate is at the origin; presets put you on a runway threshold
+    const atGate = ac.x === 0 && ac.y === 0 && ac.ias <= 15 && s.flight === 'ground';
+    return atGate ? 'gate' : 'runway';
+  }
+  if (ac.alt > CLOUD_TOP) return 'cruise';
+  if (ac.alt < CLOUD_BASE) return 'approach'; // below the layer you see the ground
+  return prev && prev !== 'gate' && prev !== 'runway' ? prev : 'approach'; // in cloud: keep what you had
+}
+
+function loadImages() {
+  const out = {};
+  if (typeof Image === 'undefined') return out;
+  for (const n of NAMES) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = new URL(`../../assets/exterior/${n}.webp`, import.meta.url).href;
+    out[n] = { img, top: '#7fb0e0', bottom: '#6b6f68' };
+    img.onload = () => {
+      // edge colours, to fill above and below the picture when you pitch a long way
+      try {
+        const c = document.createElement('canvas');
+        c.width = 16; c.height = 16;
+        const cg = c.getContext('2d');
+        cg.drawImage(img, 0, 0, 16, 16);
+        const d = cg.getImageData(0, 0, 16, 16).data;
+        const avg = (row) => {
+          const s = [0, 0, 0];
+          for (let x = 0; x < 16; x++) for (let i = 0; i < 3; i++) s[i] += d[(row * 16 + x) * 4 + i];
+          return `rgb(${s.map((v) => Math.round(v / 16)).join(',')})`;
+        };
+        out[n].top = avg(0);
+        out[n].bottom = avg(15);
+      } catch { /* keep the defaults */ }
+    };
+  }
+  return out;
 }
 
 export function buildWindow(canvas) {
@@ -37,192 +82,134 @@ export function buildWindow(canvas) {
   canvas.width = W * k;
   canvas.height = H * k;
   const g = canvas.getContext('2d');
+  const imgs = loadImages();
   let drift = 0;
   let lastT = null;
+  // the backdrop on show, the one fading out, and the heading each was picked at
+  let cur = null;
+  let old = null;
+  let fadeStart = 0;
 
   return function update(s) {
     if (!canvas.isConnected || canvas.offsetParent === null) return;
     const ac = s.ac;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const hour = new Date().getHours() + new Date().getMinutes() / 60;
-    const [top, hor, haze, light] = skyColors(hour);
-    const agl = Math.max(0, ac.alt - ac.fieldElev);
+    const { tint, light } = daylight(hour);
     if (lastT != null) drift += (s.t - lastT) * (ac.ias / 60);
     lastT = s.t;
 
+    const want = pickBackdrop(s, cur?.name);
+    if (!cur || want !== cur.name) {
+      // the new picture starts centred on the current heading: the runway or gate is ahead
+      old = cur;
+      cur = { name: want, ref: ac.hdg };
+      fadeStart = old ? now : -Infinity;
+    }
+    const f = Math.min(1, (now - fadeStart) / FADE_MS);
+    if (f >= 1) old = null;
+
     g.setTransform(k, 0, 0, k, 0, 0);
     g.save();
-    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#7fb0e0';
+    g.fillRect(0, 0, W, H);
     // rotate the world about the view centre: bank right tilts the horizon left side up
-    const cx = W / 2;
-    const cy = H * 0.55;
-    g.translate(cx, cy);
+    g.translate(W / 2, H * HORIZON);
     g.rotate((-ac.bank * Math.PI) / 180);
-    const hy = ac.pitch * PX_DEG + Math.min(24, agl / 700); // horizon drops a little with height
-    const span = W * 1.6;
+    const hy = ac.pitch * PX_DEG;
 
-    // sky
-    const sky = g.createLinearGradient(0, hy - 260, 0, hy);
-    sky.addColorStop(0, top);
-    sky.addColorStop(1, hor);
-    g.fillStyle = sky;
-    g.fillRect(-span, hy - 900, span * 2, 900);
-    // the sun: east in the morning, west in the evening, glare near the horizon
-    const sunHdg = hour < 12 ? 95 : 265;
-    const sdh = ((sunHdg - ac.hdg + 540) % 360) - 180;
-    if (light > 0 && Math.abs(sdh) < 80) {
-      const sx = sdh * PX_DEG * 1.2;
-      const sy = hy - (light === 1 ? 120 : 26);
-      const glow = g.createRadialGradient(sx, sy, 4, sx, sy, light === 1 ? 260 : 420);
-      glow.addColorStop(0, 'rgba(255,248,225,.95)');
-      glow.addColorStop(0.08, 'rgba(255,225,170,.55)');
-      glow.addColorStop(1, 'rgba(255,200,140,0)');
-      g.fillStyle = glow;
-      g.fillRect(sx - 500, sy - 500, 1000, 1000);
+    if (old) draw(g, imgs[old.name], hy, pan(ac.hdg, old.ref), 1);
+    draw(g, imgs[cur.name], hy, pan(ac.hdg, cur.ref), old ? f : 1);
+
+    // moving centreline dashes while you roll down the runway
+    if (cur.name === 'runway' && ac.onGround && ac.ias > 3) dashes(g, hy, pan(ac.hdg, cur.ref), drift, old ? f : 1);
+    // the time of day
+    if (tint) {
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = tint;
+      g.fillRect(-W, -H * 2, W * 2, H * 4);
+      g.globalCompositeOperation = 'source-over';
     }
-    if (light < 0.3) { // stars
+    if (light < 0.3) {
+      // stars above the horizon, and runway edge lights in the dark
       g.fillStyle = '#ffffffaa';
-      for (const [h0, sz] of CLOUDS) {
-        const x = wrapX(h0 * 3.1 - ac.hdg * PX_DEG * 0.6, span);
-        g.fillRect(x, hy - 40 - (sz % 70) * 2.4, 1.6, 1.6);
+      for (const [sx, sh] of STARS) {
+        const x = wrap(sx * IW * 2 + pan(ac.hdg, 0), IW * 2) - IW;
+        g.fillRect(x, hy - sh, 1.6, 1.6);
       }
-    }
-
-    // ground
-    const above = agl > 1500;
-    const gr = g.createLinearGradient(0, hy, 0, hy + 200);
-    gr.addColorStop(0, above ? mix(haze, hor, 0.45) : haze);
-    gr.addColorStop(1, shade(haze, -0.35));
-    g.fillStyle = gr;
-    g.fillRect(-span, hy, span * 2, 900);
-    // city on the horizon, hazy with distance
-    if (agl < 9000) {
-      const fade = 1 - agl / 9000;
-      for (const [h0, wd, ht] of CITY) {
-        const dh = ((h0 - ac.hdg + 540) % 360) - 180;
-        const x = dh * PX_DEG * 1.2;
-        if (Math.abs(x) > span) continue;
-        const bw = wd * PX_DEG;
-        const bh = ht * fade * 0.9;
-        g.globalAlpha = (light > 0.3 ? 0.75 : 0.9) * fade;
-        g.fillStyle = light > 0.3 ? shade(mix(haze, hor, 0.5), -0.12) : '#14161e';
-        g.fillRect(x, hy - bh, bw, bh);
-        g.globalAlpha = 1;
-        if (light <= 0.45) {
-          g.fillStyle = `rgba(255,214,140,${0.7 * fade})`;
-          for (let wy = hy - bh + 3; wy < hy - 2; wy += 4) for (let wx = x + 1; wx < x + bw - 1; wx += 3) if ((wx * 7 + wy * 13) % 5 < 2) g.fillRect(wx, wy, 1, 1);
-        }
-      }
-    }
-
-    // cloud layer: above you when below the base, a floor when above the tops
-    const layer = ac.alt < CLOUD_BASE ? 'above' : ac.alt > CLOUD_TOP ? 'below' : 'in';
-    const cl = light > 0.3 ? `rgba(255,255,255,${0.55 + light * 0.35})` : 'rgba(120,130,150,.55)';
-    for (const [h0, sz, off, a] of CLOUDS) {
-      let dh = ((h0 - ac.hdg + 540) % 360) - 180;
-      const x = dh * PX_DEG * 1.2 + ((drift * 0.6) % 50);
-      if (Math.abs(x) > span) continue;
-      const dist = layer === 'above' ? Math.max(0.15, (CLOUD_BASE - ac.alt) / CLOUD_BASE) : layer === 'below' ? Math.max(0.15, (ac.alt - CLOUD_TOP) / 20000) : 1;
-      const y = layer === 'above' ? hy - 14 - (1 - dist) * 60 - off * 12 : layer === 'below' ? hy + 10 + (1 - dist) * 50 + off * 10 : hy + off * 30;
-      puff(g, x, y, sz * (layer === 'in' ? 1.6 : 0.7 + (1 - dist) * 0.6), cl, a);
-    }
-
-    // on the ground: the gate or the runway
-    if (ac.onGround) {
-      // the gate is at the origin; presets put you on a runway threshold
-      const onRwy = ac.x !== 0 || ac.y !== 0 || ac.ias > 15 || s.flight !== 'ground';
-      if (onRwy) runway(g, hy, drift, light);
-      else gate(g, hy, light);
-    } else if (agl < 2500 && s.flight === 'airborne' && ac.vs < 0) {
-      // final approach: a runway in the distance, straight ahead
-      const f = 1 - agl / 2500;
-      runwayFar(g, hy, f, light);
+      if (cur.name === 'runway') edgeLights(g, hy, pan(ac.hdg, cur.ref));
     }
     g.restore();
 
     // in cloud: white-out
-    if (layer === 'in') { g.fillStyle = `rgba(200,206,214,${0.55 + 0.25 * light})`; g.fillRect(0, 0, W, H); }
-    // night: dim everything a touch
-    if (light < 0.3) { g.fillStyle = 'rgba(0,0,10,.25)'; g.fillRect(0, 0, W, H); }
+    if (!ac.onGround && ac.alt >= CLOUD_BASE && ac.alt <= CLOUD_TOP) {
+      const mid = 1 - Math.abs(ac.alt - (CLOUD_BASE + CLOUD_TOP) / 2) / ((CLOUD_TOP - CLOUD_BASE) / 2);
+      g.fillStyle = `rgba(200,206,214,${(0.6 + 0.35 * Math.min(1, mid * 2)) * (0.4 + 0.6 * light)})`;
+      g.fillRect(0, 0, W, H);
+    }
   };
 }
 
-function wrapX(x, span) { return ((x % (span * 2)) + span * 3) % (span * 2) - span; }
+// horizontal offset of the picture for a heading, relative to the heading it was picked at
+function pan(hdg, ref) {
+  return -(((hdg - ref + 540) % 360) - 180) * PX_HDG;
+}
 
-function puff(g, x, y, r, color, a) {
-  g.globalAlpha = a;
-  g.fillStyle = color;
-  for (const [dx, dy, k] of [[0, 0, 1], [-0.6, 0.15, 0.7], [0.65, 0.1, 0.75], [0.25, -0.25, 0.65], [-0.3, -0.2, 0.55]]) {
-    g.beginPath();
-    g.ellipse(x + dx * r, y + dy * r * 0.5, r * k, r * k * 0.38, 0, 0, Math.PI * 2);
-    g.fill();
+function wrap(x, p) { return ((x % p) + p) % p; }
+
+// One backdrop, tiled image / mirror / image ... so the edges always meet.
+function draw(g, b, hy, dx, alpha) {
+  if (!b) return;
+  const top = hy - IH * HORIZON;
+  g.globalAlpha = alpha;
+  // fill past the picture's top and bottom edges with its own edge colours
+  g.fillStyle = b.top;
+  g.fillRect(-W, top - H * 3, W * 2, H * 3 + 2);
+  g.fillStyle = b.bottom;
+  g.fillRect(-W, top + IH - 2, W * 2, H * 3);
+  if (b.img.complete && b.img.naturalWidth) {
+    // tile 0 is centred on dx; even tiles are the image, odd tiles its mirror
+    const first = Math.floor((-W - (dx - IW / 2)) / IW);
+    for (let i = first; dx - IW / 2 + i * IW < W; i++) {
+      const x = dx - IW / 2 + i * IW;
+      if (i % 2 === 0) g.drawImage(b.img, x, top, IW, IH);
+      else {
+        g.save();
+        g.translate(x + IW, top);
+        g.scale(-1, 1);
+        g.drawImage(b.img, 0, 0, IW, IH);
+        g.restore();
+      }
+    }
   }
   g.globalAlpha = 1;
 }
 
-function runway(g, hy, drift, light) {
-  g.fillStyle = light > 0.3 ? '#3a3d40' : '#16181b';
-  g.beginPath();
-  g.moveTo(-6, hy); g.lineTo(6, hy); g.lineTo(520, hy + 220); g.lineTo(-520, hy + 220);
-  g.fill();
-  // centreline dashes, moving towards you
+// The runway picture's centreline runs from the vanishing point straight down.
+function dashes(g, hy, dx, drift, alpha) {
+  if (Math.abs(dx) > W) return;
+  const depth = IH * (1 - HORIZON);
+  g.globalAlpha = alpha * 0.9;
   g.fillStyle = '#e8e8e0';
   for (let i = 0; i < 14; i++) {
-    const z = ((i + (drift * 0.08) % 1) / 14);
-    const y0 = hy + z * z * 220;
-    const y1 = hy + Math.min(1, (z + 0.035)) ** 2 * 220;
-    const w0 = 0.5 + z * 7;
-    g.fillRect(-w0 / 2, y0, w0, Math.max(1, y1 - y0));
+    const z = (i + ((drift * 0.08) % 1)) / 14;
+    const y0 = hy + z * z * depth;
+    const y1 = hy + Math.min(1, z + 0.03) ** 2 * depth;
+    const w0 = 0.5 + z * 16;
+    g.fillRect(dx - w0 / 2, y0, w0, Math.max(1, y1 - y0));
   }
-  // edge lights
-  g.fillStyle = light > 0.3 ? '#fff6d0' : '#fff2b0';
+  g.globalAlpha = 1;
+}
+
+function edgeLights(g, hy, dx) {
+  const depth = IH * (1 - HORIZON);
+  g.fillStyle = '#fff2b0';
   for (let i = 1; i < 20; i++) {
     const z = i / 20;
-    const y = hy + z * z * 220;
-    const half = 6 + z * z * 514;
-    const r = 0.6 + z * 2.4;
-    g.fillRect(-half - r, y - r / 2, r, r);
-    g.fillRect(half, y - r / 2, r, r);
+    const y = hy + z * z * depth;
+    const half = 3 + z * z * IW * 0.42;
+    const r = 0.6 + z * 2.6;
+    g.fillRect(dx - half - r, y - r / 2, r, r);
+    g.fillRect(dx + half, y - r / 2, r, r);
   }
-}
-
-function runwayFar(g, hy, f, light) {
-  const w = 4 + f * 60;
-  const d = 6 + f * 40;
-  g.fillStyle = light > 0.3 ? '#45484b' : '#202226';
-  g.beginPath();
-  g.moveTo(-w * 0.15, hy + 2); g.lineTo(w * 0.15, hy + 2); g.lineTo(w, hy + d); g.lineTo(-w, hy + d);
-  g.fill();
-  g.fillStyle = '#ffeaa0';
-  for (let i = -3; i <= 3; i++) g.fillRect(i * w * 0.3 - 1, hy + d + 3, 2, 2);
-}
-
-function gate(g, hy, light) {
-  // terminal building and a jet bridge on the left
-  g.fillStyle = light > 0.3 ? '#8b9097' : '#2a2d33';
-  g.fillRect(-640, hy - 46, 1280, 46);
-  g.fillStyle = light > 0.3 ? '#5d7f9c' : '#e8c86a55';
-  for (let x = -620; x < 640; x += 38) g.fillRect(x, hy - 36, 26, 14);
-  g.fillStyle = light > 0.3 ? '#6b7078' : '#1d2025';
-  g.fillRect(-640, hy, 1280, 900);
-  g.fillStyle = '#d8b23a';
-  g.beginPath();
-  g.moveTo(-2, hy + 2); g.lineTo(2, hy + 2); g.lineTo(9, hy + 200); g.lineTo(-9, hy + 200);
-  g.fill();
-  g.fillStyle = light > 0.3 ? '#a3a7ad' : '#33363c';
-  g.beginPath();
-  g.moveTo(-420, hy - 30); g.lineTo(-180, hy - 18); g.lineTo(-180, hy + 6); g.lineTo(-420, hy + 2);
-  g.fill();
-}
-
-function mix(a, b, t) {
-  const pa = hex(a); const pb = hex(b);
-  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',')})`;
-}
-function shade(a, t) {
-  return `rgb(${hex(a).map((v) => Math.round(Math.max(0, Math.min(255, v * (1 + t))))).join(',')})`;
-}
-function hex(c) {
-  if (c.startsWith('rgb')) return c.slice(c.indexOf('(') + 1, -1).split(',').map(Number);
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
