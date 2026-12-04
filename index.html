@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flightdeck 737: procedure trainer</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◆</span> FLIGHTDECK <b>737</b> <span class="tag">procedure trainer</span></div>
+    <nav class="views" id="views">
+      <button data-view="overhead">Overhead <kbd>1</kbd></button>
+      <button data-view="main" class="on">Panel + CDU <kbd>2</kbd></button>
+    </nav>
+    <div class="simctl">
+      <span class="lbl">Time</span>
+      <div class="seg" id="speedSeg">
+        <button data-speed="0">❚❚</button><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="8">8×</button>
+      </div>
+      <button id="btnMenu" class="ghost">Drills</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="cockpit" id="cockpit">
+      <div class="view" id="view-overhead" hidden></div>
+      <div class="view" id="view-main">
+        <div id="mcp" class="mcp"></div>
+        <div class="displays">
+          <canvas id="pfd" width="360" height="330"></canvas>
+          <canvas id="nd" width="360" height="330"></canvas>
+          <canvas id="eicas" width="300" height="330"></canvas>
+        </div>
+        <div class="lower">
+          <div id="cdu" class="cdu" tabindex="0"></div>
+          <div id="pedestal" class="pedestal"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" id="side"></aside>
+  </main>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

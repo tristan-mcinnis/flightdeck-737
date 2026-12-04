@@ -1,0 +1,68 @@
+# Flightdeck 737
+
+A browser game for practising 737 cockpit procedures before you load a flight simulator. It has the switches, buttons and flight plan computer, but no scenery and no real flight physics. It runs on a Mac with no install.
+
+## Run it
+
+```bash
+npm start
+```
+
+Then open http://localhost:5737. (`npm start` runs `python3 -m http.server 5737`. Any static web server works.)
+
+## What is in it
+
+- **Overhead panel.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
+- **MCP.** F/D, A/T ARM, N1, SPEED, VNAV, LVL CHG, HDG SEL, LNAV, VOR LOC, APP, ALT HOLD, V/S, ALT INTV, SPD INTV, CMD A/B and the disengage bar. Click a window to type a value, or scroll on it.
+- **CDU.** IDENT, POS INIT, RTE (origin, destination, runway, airways), DEP/ARR, LEGS (direct-to, discontinuities, constraints), PERF INIT, N1 LIMIT, TAKEOFF REF, APPROACH REF, CLB, CRZ, DES and PROG. It uses MOD and EXEC like the real unit. Click the CDU, then type on your keyboard.
+- **Pedestal.** Thrust levers, TO/GA, start levers, flaps (placard speeds shown), gear, speed brake, parking brake, autobrake and transponder.
+- **Displays.** A simple PFD with FMA, speed and altitude tapes, flap bugs and ILS deviation. An ND map (click it to change range). An engine display.
+
+## Drills
+
+Each drill has two modes. **Learn** lights up the next control. **Test** is timed and hides the steps; hints cost points. Your best Test score is saved in the browser.
+
+1. Power up from cold and dark
+2. Overhead preflight
+3. Program the FMC
+4. Engine start
+5. Before takeoff and takeoff
+6. ATC instructions in cruise (with optional spoken ATC)
+7. ILS approach and landing
+8. Go-around
+
+**Free practice** loads a starting point (cold and dark, on the runway, cruise, approach and others) with no steps to follow.
+
+Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA, `D` A/P disconnect, `G` gear, `F` / `Shift+F` flaps, space to pause.
+
+## How true to the real aircraft is it?
+
+- **Procedures** are simplified from public 737NG normal procedures. They are not an airline's SOP. Check them against your simulator's checklist.
+- **The airspace is invented**: QAAL (Alder Intl) to QBRK (Birch Field). The Q prefix is not assigned to any country, so no code clashes with a real airport.
+- **Some timings are shortened.** The APU starts in about 20 s. The IRS aligns in about 30 s; the real one takes around 10 minutes.
+- **The aircraft "flies the flight director."** With the F/D on, a simulated pilot follows the bars. With the autopilot on, the autopilot flies. The flight model only does enough to show what each mode does.
+- **Not built yet:** HOLD and FIX pages, Mach and C/O behaviour, wind, engine failures and most non-normal procedures.
+
+## Code
+
+Plain ES modules with no build step and no dependencies.
+
+- `js/sim/`: aircraft state, systems and autoflight (`aircraft.js`), the FMC (`fmc.js`), the navigation data (`navdata.js`) and the switch list (`controls.js`).
+- `js/cdu/cdu.js`: CDU pages and keys.
+- `js/drills/`: drill steps and starting presets.
+- `js/ui/`: panels, CDU view, canvas displays and the side panel.
+
+Run the tests with:
+
+```bash
+npm test
+```
+
+The tests play every drill to the end through the logic, plus cold start, FMC programming, takeoff and an ILS autoland.
+
+## Ideas for later
+
+- Quiz mode for phones, for example: "FMA shows MCP SPD and N1: which button did you press?"
+- An A320 module (FCU and MCDU, managed and selected modes)
+- HOLD page and hold entries, engine failure on takeoff, more ATC scenarios
+- A layout designed for phones
