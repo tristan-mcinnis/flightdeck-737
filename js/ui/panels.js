@@ -1,7 +1,7 @@
 // Overhead, MCP and pedestal panels. Each builder makes the DOM once and
 // returns an update(s) function that is called every frame.
 
-import { OVERHEAD, PEDESTAL, FLAP_DETENTS, FLAP_PLACARD, allSwitches } from '../sim/controls.js';
+import { FLAP_DETENTS, FLAP_PLACARD, allSwitches } from '../sim/controls.js';
 import {
   setSwitch, cycleSwitch, press, knob, setMcpValue, setFlapLever, setThrustLever,
   dcPowered, acPowered, apuAvailable, hydA, hydB, ductPressure,
@@ -25,7 +25,7 @@ const SW = allSwitches();
 // ---------------------------------------------------------------- lights
 
 // Annunciator for a switch: { text, color, on, flash }
-function lightFor(s, id) {
+export function lightFor(s, id) {
   const dc = dcPowered(s);
   const ac = acPowered(s);
   const sw = s.sw;
@@ -71,100 +71,6 @@ function lightFor(s, id) {
     return { text: 'START\nVALVE OPEN', color: 'amber', on: dc && e.valve };
   }
   return null;
-}
-
-// ---------------------------------------------------------------- switch widget
-
-function switchWidget(def, ctx) {
-  const { id } = def;
-  const el = h('div', { class: `sw${def.guarded ? ' guarded' : ''}`, 'data-target': `sw:${id}`, 'data-help': `${def.label}: ${def.help}` });
-  el.append(h('div', { class: 'lab', text: def.label }));
-  let face;
-  let toggle;
-  if (def.kind === 'toggle') {
-    toggle = h('button', { class: 'toggle', 'aria-label': def.label, onclick: () => { cycleSwitch(ctx.s, id, ctx.s.sw[id] === def.positions[0] ? 1 : -1); } });
-    el.append(toggle);
-    face = h('div', { class: 'pos' });
-    el.append(face);
-  } else if (def.kind === 'number') {
-    face = h('div', { class: 'face' });
-    el.classList.add('num');
-    el.append(h('div', { class: 'rotary' },
-      h('button', { class: 'knobbtn', onclick: () => cycleSwitch(ctx.s, id, -1) }, '−'),
-      face,
-      h('button', { class: 'knobbtn', onclick: () => cycleSwitch(ctx.s, id, 1) }, '+')));
-  } else {
-    face = h('div', { class: 'face', onclick: () => {
-      const i = def.positions.indexOf(ctx.s.sw[id]);
-      setSwitch(ctx.s, id, def.positions[(i + 1) % def.positions.length]);
-    } });
-    el.append(h('div', { class: 'rotary' },
-      h('button', { class: 'knobbtn', 'aria-label': 'left', onclick: () => cycleSwitch(ctx.s, id, -1) }, '◀'),
-      face,
-      h('button', { class: 'knobbtn', 'aria-label': 'right', onclick: () => cycleSwitch(ctx.s, id, 1) }, '▶')));
-  }
-  let lt = null;
-  if (lightFor(ctx.s, id)) { lt = h('div', { class: 'lt' }); el.append(lt); }
-  return {
-    el,
-    update(s) {
-      const v = s.sw[id];
-      if (el.dataset.value !== String(v)) el.dataset.value = v; // readable by tests and agents
-      if (toggle) {
-        toggle.className = `toggle ${v === def.positions[1] ? 'up' : ''}`;
-        face.textContent = v;
-      } else face.textContent = def.kind === 'number' ? String(v) : v;
-      if (lt) {
-        const l = lightFor(s, id);
-        lt.textContent = l.text.replace('\n', ' ');
-        lt.className = `lt ${l.color}${l.on ? ' on' : ''}${l.flash ? ' flash' : ''}`;
-      }
-    },
-  };
-}
-
-// ---------------------------------------------------------------- overhead
-
-export function buildOverhead(root, ctx) {
-  const ups = [];
-  for (const p of OVERHEAD) {
-    const panel = h('div', { class: `panel chamfer${['fuel', 'lights', 'air'].includes(p.id) ? ' wide' : ''}` }, h('h3', { text: p.title }));
-    for (const r of p.rows) {
-      const row = h('div', { class: 'row' });
-      for (const c of r) { const w = switchWidget(c, ctx); row.append(w.el); ups.push(w.update); }
-      panel.append(row);
-    }
-    // extra readouts
-    if (p.id === 'apu') {
-      const g = h('div', { class: 'statusline' });
-      panel.append(g);
-      ups.push((s) => { g.innerHTML = ''; g.append(h('span', { class: 'gauge', text: `APU EGT ${Math.round(s.apu.egt)}°C  ${Math.round(s.apu.n)}%` })); });
-    }
-    if (p.id === 'elec') {
-      const g = h('div', { class: 'statusline' });
-      panel.append(g);
-      ups.push((s) => {
-        g.innerHTML = '';
-        const dc = dcPowered(s);
-        for (let b = 0; b < 2; b++) {
-          g.append(h('div', { class: `lt amber${dc && !s.bus[b] ? ' on' : ''}`, text: `TRANSFER BUS ${b + 1} OFF` }));
-        }
-        g.append(h('span', { class: 'gauge', text: `BUS1 ${s.bus[0] ?? '---'}  BUS2 ${s.bus[1] ?? '---'}` }));
-      });
-    }
-    if (p.id === 'air') {
-      const g = h('div', { class: 'statusline' });
-      panel.append(g);
-      ups.push((s) => { const d = ductPressure(s); g.innerHTML = ''; g.append(h('span', { class: 'gauge', text: `DUCT PRESS L ${Math.round(d.l)}  R ${Math.round(d.r)} psi${d.open ? '  ISOL OPEN' : ''}` })); });
-    }
-    if (p.id === 'fuel') {
-      const g = h('div', { class: 'statusline' });
-      panel.append(g);
-      ups.push((s) => { g.innerHTML = ''; g.append(h('span', { class: 'gauge', text: `TANK 1 ${s.fuel.left.toFixed(1)}t  CTR ${s.fuel.ctr.toFixed(1)}t  TANK 2 ${s.fuel.right.toFixed(1)}t` })); });
-    }
-    root.append(panel);
-  }
-  return (s) => { for (const u of ups) u(s); };
 }
 
 // ---------------------------------------------------------------- MCP

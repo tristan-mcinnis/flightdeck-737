@@ -4,7 +4,9 @@ import { createAircraft, tick, press, setSwitch, stepFlaps } from './sim/aircraf
 import { createCdu } from './cdu/cdu.js';
 import { loadPreset } from './drills/presets.js';
 import { startDrill, updateDrill, drillScore } from './drills/drills.js';
-import { buildOverhead, buildMcp, buildPedestal } from './ui/panels.js';
+import { buildMcp, buildPedestal } from './ui/panels.js';
+import { buildOverhead } from './ui/overhead.js';
+import { buildLocator } from './ui/locator.js';
 import { buildCdu } from './ui/cduView.js';
 import { drawPfd, drawNd, drawEicas } from './ui/displays.js';
 import { buildSide, buildMenu, saveBest } from './ui/side.js';
@@ -92,6 +94,7 @@ const upPed = buildPedestal($('pedestal'), ctx);
 const upCdu = buildCdu($('cdu'), ctx);
 const upSide = buildSide($('side'), app);
 const upMenu = buildMenu($('menu'), app);
+const upLocator = buildLocator($('locator'), { onPick: (v) => setView(v) });
 
 // Make the page match the shell state (buttons, hidden views).
 function syncShell() {
@@ -230,6 +233,11 @@ function step(dt) {
   upMenu();
   highlight();
   syncBodyState(s);
+  if (frame % 6 === 0) {
+    const run = app.run;
+    const st = run && run.status !== 'finished' && run.mode === 'learn' ? run.drill.steps[run.index] : null;
+    upLocator({ view: app.view, target: st?.target ?? null });
+  }
   frame += 1;
   if (frame % 2 === 0) {
     drawPfd($('pfd'), s);

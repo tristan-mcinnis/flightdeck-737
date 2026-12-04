@@ -6,6 +6,7 @@
 import { h } from './panels.js';
 import { DRILLS, drillScore, showHint } from '../drills/drills.js';
 import { PRESETS } from '../drills/presets.js';
+import { whereIs } from './overhead.js';
 
 const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -140,6 +141,8 @@ function drillView(root, app, s) {
   const cur = h('div', { class: 'curstep' },
     h('div', { class: 'count', text: `Step ${run.index + 1} of ${d.steps.length}` }),
     h('div', { class: 'what', text: showText ? step.text : step.atc ? 'Respond to ATC' : 'What comes next?' }));
+  const where = showText ? whereIs(step.target) : null;
+  if (where) cur.append(h('div', { class: 'where', text: where }));
   if (showText && step.hint) cur.append(h('div', { class: 'hint', text: step.hint }));
   if (run.mode === 'test' && run.hint === 'hidden') cur.append(h('button', { class: 'btn small', onclick: () => showHint(run) }, 'Hint (−5)'));
   if (step.wait) cur.append(h('div', { class: 'muted', text: 'Waiting on the aircraft. 4× or 8× time speeds this up.' }));

@@ -12,7 +12,8 @@ Then open http://localhost:5737. (`npm start` runs `serve.py`, a static server t
 
 ## What is in it
 
-- **Overhead panel.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
+- **Overhead panel.** Drawn as a scaled replica of the 737NG overhead, with the panels where they are in the aircraft (aft overhead with the IRS, forward overhead P5). It scales to fit the window, so you always see all of it. A map in the top bar shows which part of the flight deck you are looking at and, in Learn mode, where the next control is.
+- **Overhead systems.** Battery, APU, generators, IRS, fuel pumps, hydraulics, window and probe heat, signs, packs and bleeds, pressurization, engine start and lights. Annunciator lights react the way the real ones do: LOW PRESSURE, GEN OFF BUS, APU GEN OFF BUS, ALIGN, START VALVE OPEN.
 - **MCP.** F/D, A/T ARM, N1, SPEED, VNAV, LVL CHG, HDG SEL, LNAV, VOR LOC, APP, ALT HOLD, V/S, ALT INTV, SPD INTV, CMD A/B and the disengage bar. Click a window to type a value, or scroll on it.
 - **CDU.** IDENT, POS INIT, RTE (origin, destination, runway, airways), DEP/ARR, LEGS (direct-to, discontinuities, constraints), PERF INIT, N1 LIMIT, TAKEOFF REF, APPROACH REF, CLB, CRZ, DES and PROG. It uses MOD and EXEC like the real unit. Click the CDU, then type on your keyboard.
 - **Pedestal.** Thrust levers, TO/GA, start levers, flaps (placard speeds shown), gear, speed brake, parking brake, autobrake and transponder.
@@ -52,7 +53,7 @@ Plain ES modules with no build step and no dependencies.
 - `js/cdu/cdu.js`: CDU pages and keys.
 - `js/drills/`: drill steps and starting presets.
 - `js/app/`: the app shell machines (`shell.js`) and the agent API (`agent.js`).
-- `js/ui/`: panels, CDU view, canvas displays and the side panel.
+- `js/ui/`: the overhead replica (`overhead.js`, layout table at the top), the flight deck map (`locator.js`), MCP and pedestal panels, CDU view, canvas displays and the side panel.
 
 ### State machines
 
