@@ -128,7 +128,8 @@ export function buildWindow(canvas) {
 
     // on the ground: the gate or the runway
     if (ac.onGround) {
-      const onRwy = s.sw['lt.rwyTurnoff'] === 'ON' || ac.ias > 15 || s.flight !== 'ground';
+      // the gate is at the origin; presets put you on a runway threshold
+      const onRwy = ac.x !== 0 || ac.y !== 0 || ac.ias > 15 || s.flight !== 'ground';
       if (onRwy) runway(g, hy, drift, light);
       else gate(g, hy, light);
     } else if (agl < 2500 && s.flight === 'airborne' && ac.vs < 0) {
