@@ -6,13 +6,15 @@
 
 import { AIRPORTS, airwaySegment, findPoint, runwayInfo, AIRWAYS } from './navdata.js';
 import { bearing, distance } from './geo.js';
+import { send } from '../core/machine.js';
+import { ROUTE } from '../core/machines.js';
 
 export function createFmc() {
   return {
     posInit: { refAirport: null, gate: null, irsPosSet: false },
     active: null,
     mod: null,
-    activatePending: false,
+    route: ROUTE.initial, // empty | draft | pending | active | modified (see ROUTE)
     activeLeg: 1, // index into active.legs of the TO waypoint
     perf: { zfw: null, reserves: null, costIndex: null, crzAlt: null, fuel: 9.2, transAlt: 18000 },
     perfMod: null,
@@ -29,20 +31,36 @@ export function emptyPlan() {
   return { origin: null, dest: null, depRwy: null, fltNo: null, sid: null, star: null, appr: null, segments: [], legs: [] };
 }
 
+// Every route change goes through ROUTE. `log` (optional) records the change.
+export function routeEvent(fmc, event, log) {
+  const from = fmc.route;
+  const ctx = { complete: !!(fmc.mod?.origin && fmc.mod?.dest) };
+  const ok = send(ROUTE, fmc, 'route', event, ctx);
+  if (ok && log) log({ type: 'state', machine: 'route', from, to: fmc.route, event });
+  return ok || ROUTE.next(from, event, ctx) === from;
+}
+
 // Plan that the CDU should edit: existing mod, or a copy of active.
 export function editablePlan(fmc) {
   if (!fmc.mod) fmc.mod = fmc.active ? clone(fmc.active) : emptyPlan();
+  routeEvent(fmc, 'EDIT');
   return fmc.mod;
 }
 
-export const hasMod = (fmc) => (!!fmc.mod && !!fmc.active) || fmc.activatePending || !!fmc.perfMod;
+// ACTIVATE on RTE or LEGS. Returns false when the route is not complete.
+export const activate = (fmc, log) => routeEvent(fmc, 'ACTIVATE', log);
 
-export function execute(fmc) {
+const routeExecutable = (fmc) => fmc.route === 'pending' || fmc.route === 'modified';
+export const hasMod = (fmc) => routeExecutable(fmc) || !!fmc.perfMod;
+// Active route has unexecuted changes (pages show MOD and <ERASE).
+export const isModified = (fmc) => fmc.route === 'modified';
+
+export function execute(fmc, log) {
   if (fmc.perfMod) {
     Object.assign(fmc.perf, fmc.perfMod);
     fmc.perfMod = null;
   }
-  if (fmc.mod && (fmc.active || fmc.activatePending)) {
+  if (routeExecutable(fmc) && fmc.mod) {
     const wasActive = !!fmc.active;
     const prevTo = wasActive ? fmc.active.legs[fmc.activeLeg]?.ident : null;
     fmc.active = fmc.mod;
@@ -56,15 +74,15 @@ export function execute(fmc) {
       fmc.activeLeg = i > 0 ? i : Math.min(fmc.activeLeg, fmc.active.legs.length - 1);
     }
     delete fmc.active.directTo;
+    routeEvent(fmc, 'EXEC', log);
   }
-  fmc.activatePending = false;
   return true;
 }
 
-export function erase(fmc) {
+export function erase(fmc, log) {
   fmc.mod = null;
   fmc.perfMod = null;
-  fmc.activatePending = false;
+  routeEvent(fmc, 'ERASE', log);
 }
 
 // ---- building legs from the route -------------------------------------

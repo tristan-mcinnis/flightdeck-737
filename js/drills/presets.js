@@ -3,7 +3,7 @@
 // in cruise, or on an approach.
 
 import { makeRunning } from '../sim/aircraft.js';
-import { editablePlan, execute, rebuildLegs, takeoffSpeeds, grossWeight, vrefs } from '../sim/fmc.js';
+import { editablePlan, activate, execute, rebuildLegs, takeoffSpeeds, grossWeight, vrefs } from '../sim/fmc.js';
 import { AIRPORTS, FIXES } from '../sim/navdata.js';
 import { move, bearing } from '../sim/geo.js';
 
@@ -16,7 +16,7 @@ export function programDemoRoute(s, { appr = 'ILS01', star = 'PIKA2' } = {}) {
     segments: [{ via: 'J58', to: 'PIKAS' }],
   });
   rebuildLegs(p);
-  f.activatePending = true;
+  activate(f);
   execute(f);
   Object.assign(f.perf, { zfw: 58, reserves: 3, costIndex: 30, crzAlt: 24000 });
   f.takeoff.flaps = 5;
@@ -27,11 +27,13 @@ export function programDemoRoute(s, { appr = 'ILS01', star = 'PIKA2' } = {}) {
 export function placeOnRunway(s, apt, rwy) {
   const r = AIRPORTS[apt].runways[rwy];
   Object.assign(s.ac, { ...r.thr, hdg: r.hdg, alt: AIRPORTS[apt].elev, fieldElev: AIRPORTS[apt].elev, onGround: true, ias: 0, vs: 0 });
+  s.flight = 'ground';
   s.mcp.crsL = s.mcp.crsR = r.hdg;
 }
 
 function airborne(s, { x, y, hdg, alt, ias, flaps = 0, gear = 0 }) {
   Object.assign(s.ac, { x, y, hdg, alt, ias, vs: 0, onGround: false, pitch: 2, bank: 0 });
+  s.flight = 'airborne';
   s.flapLever = flaps;
   s.flapPos = flaps;
   s.gearPos = gear;

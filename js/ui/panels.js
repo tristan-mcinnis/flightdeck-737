@@ -109,6 +109,7 @@ function switchWidget(def, ctx) {
     el,
     update(s) {
       const v = s.sw[id];
+      if (el.dataset.value !== String(v)) el.dataset.value = v; // readable by tests and agents
       if (toggle) {
         toggle.className = `toggle ${v === def.positions[1] ? 'up' : ''}`;
         face.textContent = v;

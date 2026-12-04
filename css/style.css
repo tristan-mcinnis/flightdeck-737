@@ -48,7 +48,7 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 .seg button:last-child { border-radius: 0 4px 4px 0; }
 
 /* ---------- layout */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; padding: 10px; align-items: start; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; padding: 10px; align-items: start; }
 .cockpit { min-width: 0; }
 .view[hidden] { display: none !important; }
 #view-main { display: flex; flex-direction: column; gap: 10px; }
@@ -58,8 +58,7 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 .lower { display: flex; gap: 10px; align-items: flex-start; }
 
 @media (max-width: 1250px) {
-  .layout { grid-template-columns: 1fr; }
-  .side { order: -1; position: static; max-height: 38vh; }
+  .layout { grid-template-columns: 1fr; padding-bottom: 150px; }
   .lower { flex-direction: column; }
 }
 @media (max-width: 760px) {
@@ -218,3 +217,45 @@ kbd { font-family: var(--mono); font-size: 10px; opacity: .6; border: 1px solid 
 .alerts span.caution { background: var(--amber); color: #000; }
 
 .tooltip { position: fixed; z-index: 50; max-width: 260px; background: #0c0e10; border: 1px solid #444; padding: 6px 8px; font-size: 11px; line-height: 1.35; pointer-events: none; border-radius: 4px; }
+
+/* ---------- drill picker overlay */
+.overlay { position: fixed; inset: 0; z-index: 40; background: #05070acc; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; overflow: auto; backdrop-filter: blur(2px); }
+.overlay[hidden] { display: none; }
+.menu-card { background: #1d2126; border: 1px solid #333b44; border-radius: 10px; width: min(980px, 100%); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.menu-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.menu-head h2 { margin: 0 0 4px; font-size: 18px; }
+.menu-head .close { background: none; border: 1px solid #444; border-radius: 6px; width: 32px; height: 32px; font-size: 14px; }
+.menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.menu-grid .drill-card { position: relative; }
+.menu-grid .num { position: absolute; top: 8px; right: 10px; font-family: var(--mono); color: #4a5563; font-size: 18px; font-weight: 700; }
+.menu-free { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #333b44; padding-top: 12px; }
+.menu-free select { max-width: 100%; }
+.menu-card .keys { font-size: 11px; }
+
+/* ---------- running-drill panel */
+.dhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dhead .dtitle { font-weight: 600; font-size: 14px; margin-right: auto; }
+.dhead .timer { font-size: 16px; }
+.tag { font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 2px 6px; border-radius: 3px; background: #31506e; }
+.tag.test { background: #5a3d1c; }
+.btn.icon { padding: 3px 7px; }
+.curstep { background: #3b3417; border: 1px solid #6e5f1c; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.curstep .count { font-size: 10px; color: #c9b66a; letter-spacing: .06em; }
+.curstep .what { font-size: 15px; font-weight: 600; }
+.curstep .hint { font-size: 12px; color: #f2e3a1; line-height: 1.35; }
+.atc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.atc span:first-child { flex: 1 1 160px; }
+
+@media (max-width: 1250px) {
+  /* drill panel docks to the bottom of the window */
+  .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 20; max-height: 55vh; border-top: 2px solid #3b4550; box-shadow: 0 -8px 24px #0008; padding: 8px 12px; gap: 6px; }
+}
+
+/* Clock state from the shell machine (body[data-clock]) */
+body[data-clock="paused"] .cockpit { position: relative; }
+body[data-clock="paused"] .cockpit::before {
+  content: 'Paused. Press Space or 1× to resume.';
+  position: sticky; top: 8px; z-index: 5; display: block; width: max-content; margin: 0 auto 8px;
+  padding: 6px 14px; border-radius: 6px; background: #c9a227; color: #1a1d21; font-weight: 600; font-size: 13px;
+}
+body[data-clock="paused"] .displays canvas { filter: saturate(0.4) brightness(0.8); }

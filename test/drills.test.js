@@ -159,7 +159,7 @@ test('drill: ILS approach and landing', () => {
   setFlapLever(s, 30); setMcpValue(s, 'spd', s.fmc.approach.vref + 5);
   setMcpValue(s, 'alt', 4000);
   t.sw('autobrake', '2');
-  for (let i = 0; i < 400 && !s.afterLanding; i++) t.step(1);
+  for (let i = 0; i < 400 && s.flight !== 'landed'; i++) t.step(1);
   t.step(1);
   finish(t);
 });

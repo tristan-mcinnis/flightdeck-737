@@ -7,7 +7,9 @@ import { startDrill, updateDrill, drillScore } from './drills/drills.js';
 import { buildOverhead, buildMcp, buildPedestal } from './ui/panels.js';
 import { buildCdu } from './ui/cduView.js';
 import { drawPfd, drawNd, drawEicas } from './ui/displays.js';
-import { buildSide, saveBest } from './ui/side.js';
+import { buildSide, buildMenu, saveBest } from './ui/side.js';
+import { createShell } from './app/shell.js';
+import { createAgentApi } from './app/agent.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,15 +17,30 @@ const app = {
   s: null,
   cdu: null,
   run: null,
-  menuOpen: true,
-  speed: 1,
-  view: 'main',
+  listOpen: window.innerWidth >= 1250,
+  freePreset: 'coldDark',
   voice: false,
   lastSavedBest: false,
   ui: { ndRange: 20, cdu: null, visited: new Set() },
 };
 
 // ctx object the panels read from; s and cdu are swapped on reset
+// Shell machines (picker, session, clock, view). Changes go to the sim log
+// and to <body data-*> attributes.
+app.shell = createShell({
+  onChange: (e) => {
+    document.body.dataset[e.machine] = e.to;
+    app.s?.log.push({ t: app.s.t, type: 'state', ...e });
+    syncShell();
+  },
+});
+app.send = (id, event) => app.shell.send(id, event);
+app.openMenu = () => app.send('overlay', 'OPEN');
+app.closeMenu = () => app.send('overlay', 'CLOSE');
+Object.defineProperty(app, 'menuOpen', { get: () => app.shell.state.overlay === 'open' });
+Object.defineProperty(app, 'view', { get: () => app.shell.state.view });
+for (const [k, v] of Object.entries(app.shell.state)) document.body.dataset[k] = v;
+
 const ctx = {
   get s() { return app.s; },
   get cdu() { return app.cdu; },
@@ -42,15 +59,21 @@ function reset(preset) {
 app.start = (drill, mode) => {
   reset(drill.preset);
   app.run = startDrill(drill, mode);
-  app.menuOpen = false;
   app.lastSavedBest = false;
   app.lastAtc = null;
-  app.setView?.('main');
+  app.send('session', 'START_DRILL');
+  app.send('view', 'SHOW_MAIN');
+  app.send('overlay', 'CLOSE');
+  app.send('clock', 'RESUME');
 };
 app.free = (preset) => {
   reset(preset);
   app.run = null;
-  app.menuOpen = true;
+  app.freePreset = preset;
+  app.send('session', 'LOAD_FREE');
+  app.send('view', preset === 'coldDark' || preset === 'powered' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
+  app.send('overlay', 'CLOSE');
+  app.send('clock', 'RESUME');
 };
 app.say = (text) => {
   if (!('speechSynthesis' in window)) return;
@@ -68,22 +91,32 @@ const upMcp = buildMcp($('mcp'), ctx);
 const upPed = buildPedestal($('pedestal'), ctx);
 const upCdu = buildCdu($('cdu'), ctx);
 const upSide = buildSide($('side'), app);
+const upMenu = buildMenu($('menu'), app);
 
-function setView(v) {
-  app.view = v;
+// Make the page match the shell state (buttons, hidden views).
+function syncShell() {
+  const v = app.shell.state.view;
   for (const b of document.querySelectorAll('#views button')) b.classList.toggle('on', b.dataset.view === v);
   $('view-overhead').hidden = v !== 'overhead';
   $('view-main').hidden = v !== 'main';
+  const paused = app.shell.state.clock === 'paused';
+  for (const x of document.querySelectorAll('#speedSeg button')) {
+    const n = Number(x.dataset.speed);
+    x.classList.toggle('on', n === 0 ? paused : !paused && n === app.shell.rate);
+  }
+  $('btnMenu').classList.toggle('on', app.shell.state.overlay === 'open');
 }
+const setView = (v) => app.send('view', v === 'overhead' ? 'SHOW_OVERHEAD' : 'SHOW_MAIN');
 app.setView = setView;
 for (const b of document.querySelectorAll('#views button')) b.addEventListener('click', () => setView(b.dataset.view));
 for (const b of document.querySelectorAll('#speedSeg button')) {
   b.addEventListener('click', () => {
-    app.speed = Number(b.dataset.speed);
-    for (const x of document.querySelectorAll('#speedSeg button')) x.classList.toggle('on', x === b);
+    const n = Number(b.dataset.speed);
+    if (n === 0) app.send('clock', 'PAUSE');
+    else { app.shell.setRate(n); syncShell(); }
   });
 }
-$('btnMenu').addEventListener('click', () => { app.menuOpen = !app.menuOpen || !app.run; });
+$('btnMenu').addEventListener('click', () => app.send('overlay', 'TOGGLE'));
 $('nd').addEventListener('click', () => {
   const r = [5, 10, 20, 40, 80, 160];
   app.ui.ndRange = r[(r.indexOf(app.ui.ndRange) + 1) % r.length];
@@ -103,14 +136,7 @@ document.addEventListener('keydown', (e) => {
     case 'g': case 'G': setSwitch(s, 'gear', s.sw.gear === 'DN' ? 'UP' : 'DN'); break;
     case 'f': stepFlaps(s, 1); break;
     case 'F': stepFlaps(s, -1); break;
-    case ' ': {
-      e.preventDefault();
-      const target = app.speed === 0 ? (app.prevSpeed || 1) : 0;
-      if (target === 0) app.prevSpeed = app.speed;
-      app.speed = target;
-      for (const x of document.querySelectorAll('#speedSeg button')) x.classList.toggle('on', Number(x.dataset.speed) === app.speed);
-      break;
-    }
+    case ' ': e.preventDefault(); app.send('clock', 'TOGGLE'); break;
     default: return;
   }
 });
@@ -134,7 +160,7 @@ document.addEventListener('mousemove', (e) => {
 let lastHl = null;
 function highlight() {
   const run = app.run;
-  const step = run && !run.finished && run.mode === 'learn' ? run.drill.steps[run.index] : null;
+  const step = run && run.status !== 'finished' && run.mode === 'learn' ? run.drill.steps[run.index] : null;
   const key = step ? step.target : null;
   if (key === lastHl?.key && lastHl.el?.isConnected) return;
   for (const el of document.querySelectorAll('.hl')) el.classList.remove('hl');
@@ -154,6 +180,18 @@ function highlight() {
   if (r.top < 60 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
+// Sim and drill state on <body data-*>, for CSS, tests and agents.
+function syncBodyState(s) {
+  const d = document.body.dataset;
+  const set = (k, v) => { v = String(v ?? ''); if (d[k] !== v) d[k] = v; };
+  set('drill', app.run ? app.run.status : 'none');
+  set('step', app.run && app.run.status !== 'finished' ? app.run.index + 1 : '');
+  set('apu', s.apu.phase);
+  set('flight', s.flight);
+  set('route', s.fmc.route);
+  set('cduPage', app.cdu.page);
+}
+
 // ---------------------------------------------------------------- loop
 let last = performance.now();
 let frame = 0;
@@ -166,13 +204,13 @@ function loop(now) {
 
 function step(dt) {
   const s = app.s;
-  if (app.speed > 0) tick(s, dt * app.speed);
+  if (app.shell.speed > 0) tick(s, dt * app.shell.speed);
   app.ui.visited.add(app.cdu.page);
 
-  if (app.run) {
+  if (app.run && app.shell.speed > 0) {
     const before = app.run.index;
     updateDrill(app.run, s, app.ui);
-    if (app.run.finished && !app.run.saved) {
+    if (app.run.status === 'finished' && !app.run.saved) {
       app.run.saved = true;
       const r = drillScore(app.run, s);
       app.lastSavedBest = app.run.mode === 'test' ? saveBest(app.run.drill.id, r) : false;
@@ -189,7 +227,9 @@ function step(dt) {
   upPed(s);
   upCdu(s);
   upSide(s);
+  upMenu();
   highlight();
+  syncBodyState(s);
   frame += 1;
   if (frame % 2 === 0) {
     drawPfd($('pfd'), s);
@@ -200,6 +240,10 @@ function step(dt) {
 requestAnimationFrame(loop);
 step(0);
 
-// Debug handle for the console. fd737.step(dt) advances one frame by hand.
+syncShell();
+
+// Handle for the console, tests and agents (see AGENTS.md):
+// fd737.describe(), fd737.act({...}), fd737.step(dt).
 app.step = step;
+Object.assign(app, createAgentApi(app));
 window.fd737 = app;

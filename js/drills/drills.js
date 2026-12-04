@@ -3,6 +3,8 @@
 // done. Flows are simplified from public 737NG normal procedures; check your
 // simulator's own checklist for the full version.
 
+import { send } from '../core/machine.js';
+import { DRILL, HINT } from '../core/machines.js';
 import { apuAvailable, acPowered, irsAligned, agl, targetSpeed } from '../sim/aircraft.js';
 
 const on = (id) => (s) => s.sw[id] === 'ON';
@@ -185,7 +187,7 @@ export const DRILLS = [
         done: (s) => s.flapLever === 30 && s.mcp.spd === s.fmc.approach.vref + 5 },
       { text: 'Set missed approach altitude 4000', target: 'mcp:alt', done: (s) => s.mcp.alt === 4000 },
       { text: 'Autobrake 2', target: 'ped:autobrake', done: is('autobrake', '2') },
-      { text: 'Touchdown', target: 'mcp:app', done: (s) => s.afterLanding, wait: true },
+      { text: 'Touchdown', target: 'mcp:app', done: (s) => s.flight === 'landed', wait: true },
     ],
   },
   {
@@ -213,25 +215,35 @@ function plan(s) { return s.fmc.mod || s.fmc.active; }
 export function startDrill(drill, mode) {
   return {
     drill, mode, // 'learn' | 'test'
-    index: 0, started: null, finished: null, hints: 0, hintShown: false,
+    status: DRILL.initial, // ready | running | finished (see DRILL)
+    hint: HINT.initial, // hidden | shown (see HINT)
+    index: 0, started: null, finished: null, hints: 0,
     stepTimes: [], mistakesAtStart: 0,
   };
 }
 
+// Test mode: reveal the current step's text, at a cost of 5 points.
+export function showHint(run) {
+  if (run.mode !== 'test' || run.status !== 'running') return false;
+  if (!send(HINT, run, 'hint', 'SHOW')) return false;
+  run.hints += 1;
+  return true;
+}
+
 // Advance through steps that are done. Returns true if something changed.
 export function updateDrill(run, s, ui) {
-  if (!run || run.finished) return false;
-  if (run.started == null) { run.started = s.t; run.mistakesAtStart = mistakes(s); }
+  if (!run || run.status === 'finished') return false;
+  if (send(DRILL, run, 'status', 'BEGIN')) { run.started = s.t; run.mistakesAtStart = mistakes(s); }
   let changed = false;
   while (run.index < run.drill.steps.length) {
     const step = run.drill.steps[run.index];
     if (!step.done(s, ui)) break;
     run.stepTimes.push(s.t - run.started);
     run.index += 1;
-    run.hintShown = false;
+    send(HINT, run, 'hint', 'NEXT_STEP');
     changed = true;
   }
-  if (run.index >= run.drill.steps.length) {
+  if (run.index >= run.drill.steps.length && send(DRILL, run, 'status', 'ALL_DONE')) {
     run.finished = s.t;
     changed = true;
   }

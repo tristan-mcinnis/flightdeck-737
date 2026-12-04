@@ -8,6 +8,8 @@
 
 import { allSwitches, FLAP_DETENTS, FLAP_PLACARD } from './controls.js';
 import { createFmc, grossWeight, flapManeuverSpeeds, legGeometry } from './fmc.js';
+import { send } from '../core/machine.js';
+import { APU, IRS, ENGINE, FLIGHT } from '../core/machines.js';
 import { AIRPORTS, runwayInfo } from './navdata.js';
 import {
   norm360, angleDiff, bearing, distance, move, crossTrack, alongTrack, clamp, approach, tasFromIas,
@@ -46,7 +48,8 @@ export function createAircraft(opts = {}) {
       lnavArm: false, vnavArm: false, locArm: false, gsArm: false, flareArm: false,
       holdAlt: null, captureTarget: null, toga: false, goAround: false,
     },
-    apu: { n: 0, egt: 0, phase: 'off', timer: 0 },
+    apu: { n: 0, egt: 0, phase: APU.initial, timer: 0 },
+    flight: FLIGHT.initial, // ground | airborne | landed (see core/machines.js)
     eng: [newEngine(), newEngine()],
     irs: [newIrs(), newIrs()],
     bus: [null, null], // source powering AC bus 1 and 2: 'GEN1' | 'GEN2' | 'APU' | 'GRD'
@@ -62,11 +65,25 @@ export function createAircraft(opts = {}) {
 }
 
 function newEngine() {
-  return { n1: 0, n2: 0, egt: 20, ff: 0, running: false, valve: false, lightOff: false };
+  return {
+    n1: 0, n2: 0, egt: 20, ff: 0, valve: false, phase: ENGINE.initial,
+    get running() { return this.phase === 'running'; },
+    get lightOff() { return this.phase === 'lighting' || this.phase === 'running'; },
+  };
 }
 function newIrs() {
-  return { phase: 'off', timer: 0 };
+  return { phase: IRS.initial, timer: 0 };
 }
+
+// Send an event to one of the tables in core/machines.js and log the change.
+// This is the only way the systems and flight phase change state.
+export function fire(s, m, holder, key, event, ctx = {}) {
+  return send(m, holder, key, event, ctx, (from, to) => {
+    log(s, 'state', { machine: m.id, from, to, event });
+  });
+}
+const irsCtx = (s) => ({ dc: dcPowered(s), posSet: s.fmc.posInit.irsPosSet });
+export const afterLanding = (s) => s.flight === 'landed';
 
 // ---------------------------------------------------------------- power
 
@@ -142,12 +159,11 @@ function onSwitch(s, id, v, prev) {
   switch (id) {
     case 'apu.switch':
       if (v === 'START') {
-        if (!dcPowered(s)) { notice(s, 'APU needs battery power'); }
-        else if (s.apu.phase === 'off' || s.apu.phase === 'cooling') { s.apu.phase = 'starting'; s.apu.timer = 0; }
+        if (!dcPowered(s)) notice(s, 'APU needs battery power');
+        if (fire(s, APU, s.apu, 'phase', 'START', { dc: dcPowered(s) })) s.apu.timer = 0;
         // spring loaded back to ON
         s.sw['apu.switch'] = 'ON';
-      } else if (v === 'OFF' && (s.apu.phase === 'running' || s.apu.phase === 'starting')) {
-        s.apu.phase = 'cooling';
+      } else if (v === 'OFF' && fire(s, APU, s.apu, 'phase', 'STOP')) {
         s.apu.timer = 0;
       }
       break;
@@ -167,10 +183,11 @@ function onSwitch(s, id, v, prev) {
     case 'irs.left':
     case 'irs.right': {
       const irs = s.irs[id === 'irs.left' ? 0 : 1];
-      if (v === 'OFF') { irs.phase = 'off'; irs.timer = 0; }
-      else if (irs.phase === 'off' && v !== 'ATT') { irs.phase = 'aligning'; irs.timer = 0; }
-      else if (irs.phase === 'aligned' && v === 'NAV') irs.phase = 'nav';
-      else if (irs.phase === 'nav' && v === 'ALIGN') irs.phase = 'aligned';
+      if (v === 'OFF') { fire(s, IRS, irs, 'phase', 'OFF'); irs.timer = 0; }
+      else if (v === 'NAV') fire(s, IRS, irs, 'phase', 'NAV');
+      else if (v === 'ALIGN') fire(s, IRS, irs, 'phase', 'ALIGN', irsCtx(s));
+      // OFF -> ALIGN/NAV starts alignment on the next tick (see systems), so
+      // turning the knob before the battery is on also works.
       break;
     }
     case 'startLever1':
@@ -191,7 +208,11 @@ function onSwitch(s, id, v, prev) {
         if (!dcPowered(s)) { notice(s, 'Starter needs power'); s.sw[id] = 'OFF'; break; }
         if (e.running) { notice(s, 'Engine already running'); s.sw[id] = 'OFF'; break; }
         e.valve = true;
-      } else if (prev === 'GRD') e.valve = false;
+        fire(s, ENGINE, e, 'phase', 'STARTER_ON', { dc: true });
+      } else if (prev === 'GRD') {
+        e.valve = false;
+        fire(s, ENGINE, e, 'phase', 'STARTER_OFF');
+      }
       break;
     }
     case 'gear':
@@ -653,13 +674,13 @@ function systems(s, dt) {
   if (apu.phase === 'starting') {
     apu.n = Math.min(100, (apu.timer / APU_START_SEC) * 100);
     apu.egt = apu.timer < APU_START_SEC * 0.6 ? 100 + apu.timer * 40 : approach(apu.egt, 450, 20, dt);
-    if (apu.timer >= APU_START_SEC) { apu.phase = 'running'; log(s, 'apuRunning'); }
-    if (!dcPowered(s)) apu.phase = 'cooling';
+    if (apu.timer >= APU_START_SEC) fire(s, APU, apu, 'phase', 'STARTED');
+    if (!dcPowered(s) && fire(s, APU, apu, 'phase', 'POWER_LOST')) apu.timer = 0;
   } else if (apu.phase === 'running') {
     apu.n = 100; apu.egt = approach(apu.egt, 420, 10, dt);
   } else if (apu.phase === 'cooling') {
     if (apu.timer > 12) { apu.n = approach(apu.n, 0, 15, dt); apu.egt = approach(apu.egt, 30, 25, dt); }
-    if (apu.n <= 0) { apu.phase = 'off'; }
+    if (apu.n <= 0) fire(s, APU, apu, 'phase', 'COOLED');
   }
 
   // ---- AC buses. Engine generators take priority over the APU, APU over ground.
@@ -685,13 +706,11 @@ function systems(s, dt) {
   for (let i = 0; i < 2; i++) {
     const irs = s.irs[i];
     const sel = sw[i === 0 ? 'irs.left' : 'irs.right'];
-    if (!dcPowered(s) && irs.phase !== 'off') irs.phase = 'off';
+    if (!dcPowered(s)) fire(s, IRS, irs, 'phase', 'POWER_LOST');
+    if (irs.phase === 'off' && (sel === 'ALIGN' || sel === 'NAV') && fire(s, IRS, irs, 'phase', 'ALIGN', irsCtx(s))) irs.timer = 0;
     if (irs.phase === 'aligning') {
       irs.timer += dt;
-      if (irs.timer >= IRS_ALIGN_SEC && s.fmc.posInit.irsPosSet) {
-        irs.phase = sel === 'NAV' ? 'nav' : 'aligned';
-        log(s, 'irsAligned', { side: i });
-      }
+      if (irs.timer >= IRS_ALIGN_SEC && fire(s, IRS, irs, 'phase', 'ALIGNED', irsCtx(s)) && sel === 'NAV') fire(s, IRS, irs, 'phase', 'NAV');
     }
   }
 
@@ -709,11 +728,9 @@ function systems(s, dt) {
       if (!e.lightOff) e.n2 = approach(e.n2, maxMotor, 2.2, dt);
       if (p < 18 && e.n2 < 15 && s.t % 5 < dt) notice(s, `Low duct pressure (${p.toFixed(0)} psi): APU BLEED ON, packs OFF`);
     }
-    if (fuelOk && !e.running) {
-      if (e.n2 >= 10 && !e.lightOff) { e.lightOff = true; log(s, 'lightOff', { eng: i + 1 }); }
-    }
-    if (e.lightOff && !e.running) {
-      if (!fuelOk) { e.lightOff = false; }
+    fire(s, ENGINE, e, 'phase', 'LIGHT_OFF', { fuel: fuelOk, n2: e.n2 });
+    if (e.phase === 'lighting') {
+      if (!fuelOk) fire(s, ENGINE, e, 'phase', 'FUEL_OFF');
       else {
         e.n2 = approach(e.n2, IDLE_N2, e.valve ? 2.8 : 0.8, dt);
         e.ff = approach(e.ff, 0.3, 0.2, dt);
@@ -725,11 +742,11 @@ function systems(s, dt) {
           sw[startSw] = 'OFF';
           log(s, 'starterCutout', { eng: i + 1 });
         }
-        if (e.n2 >= IDLE_N2 - 0.5) { e.running = true; log(s, 'engineRunning', { eng: i + 1 }); notice(s, `Engine ${i + 1} stable at idle`); }
+        if (e.n2 >= IDLE_N2 - 0.5 && fire(s, ENGINE, e, 'phase', 'STABLE')) notice(s, `Engine ${i + 1} stable at idle`);
       }
     }
     if (e.running) {
-      if (!fuelOk) { e.running = false; e.lightOff = false; log(s, 'engineShutdown', { eng: i + 1 }); }
+      if (!fuelOk) fire(s, ENGINE, e, 'phase', 'FUEL_OFF');
       else {
         const n1Cmd = IDLE_N1 + s.thrustLever * (TO_N1 + 2 - IDLE_N1);
         e.n1 = approach(e.n1, n1Cmd, e.n1 < 50 ? 4 : 8, dt);
@@ -905,13 +922,13 @@ function motion(s, dt) {
     let acc = running ? (n1 - 38) * 0.075 : -1;
     if (braking) acc = Math.min(acc, 0) - 2;
     if (ac.ias < 1 && acc < 0) acc = 0;
-    if (s.afterLanding) acc = -3.5;
+    if (afterLanding(s)) acc = -3.5;
     ac.ias = Math.max(0, ac.ias + acc * dt);
     ac.vs = 0;
     const vr = s.fmc.takeoff.vr ?? 145;
-    if (!s.afterLanding && ac.ias >= vr) ac.pitch = approach(ac.pitch, 15, 3, dt);
+    if (!afterLanding(s) && ac.ias >= vr) ac.pitch = approach(ac.pitch, 15, 3, dt);
     else ac.pitch = approach(ac.pitch, 0, 2, dt);
-    if (!s.afterLanding && ac.pitch > 8 && ac.ias > vr + 3) {
+    if (ac.pitch > 8 && ac.ias > vr + 3 && fire(s, FLIGHT, s, 'flight', 'LIFTOFF')) {
       ac.onGround = false;
       ac.vs = 600;
       log(s, 'liftoff');
@@ -1006,7 +1023,7 @@ function motion(s, dt) {
     ac.alt = ac.fieldElev;
     ac.onGround = true;
     ac.vs = 0;
-    s.afterLanding = true;
+    fire(s, FLIGHT, s, 'flight', 'TOUCHDOWN');
     if (s.sw.speedbrake === 'ARMED') s.sw.speedbrake = 'UP';
     af.pitch = af.pitch === 'FLARE' ? '' : af.pitch;
     af.roll = af.roll === 'VOR/LOC' ? 'ROLLOUT' : af.roll;
@@ -1026,7 +1043,7 @@ function warnings(s) {
   };
   const n1 = (s.eng[0].n1 + s.eng[1].n1) / 2;
   const flapsOk = s.flapPos >= 1 && s.flapPos <= 25;
-  set('TAKEOFF CONFIG', ac.onGround && !s.afterLanding && n1 > 60 &&
+  set('TAKEOFF CONFIG', s.flight === 'ground' && n1 > 60 &&
     (!flapsOk || s.sw.parkBrake === 'SET' || s.sw.speedbrake === 'UP'), 'Takeoff config warning: check flaps, parking brake, speed brake');
   set('FLAP OVERSPEED', !ac.onGround && s.flapPos > 0.5 && ac.ias > FLAP_PLACARD[s.flapLever] + 3,
     `Flap placard exceeded: flaps ${s.flapLever} limit ${FLAP_PLACARD[s.flapLever]} kt`);
@@ -1060,6 +1077,6 @@ export function makeRunning(s) {
   set('startLever1', 'IDLE'); set('startLever2', 'IDLE');
   set('elec.gen1', 'ON'); set('elec.gen2', 'ON');
   set('parkBrake', 'SET');
-  s.eng.forEach((e) => Object.assign(e, { n1: IDLE_N1, n2: IDLE_N2, egt: 420, ff: 0.3, running: true, lightOff: true, valve: false }));
+  s.eng.forEach((e) => Object.assign(e, { n1: IDLE_N1, n2: IDLE_N2, egt: 420, ff: 0.3, phase: 'running', valve: false }));
   s.bus = ['GEN1', 'GEN2'];
 }

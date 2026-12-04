@@ -6,12 +6,13 @@
 // green, cyan, box, inv (reverse video), white.
 
 import {
-  editablePlan, execute, erase, hasMod, rebuildLegs, legsEnterIdent, legsDelete, legsSetConstraint,
+  editablePlan, activate, isModified, execute, erase, hasMod, rebuildLegs, legsEnterIdent, legsDelete, legsSetConstraint,
   legGeometry, fmtAlt, grossWeight, takeoffSpeeds, vrefs, routeDistance, validAirway, emptyPlan,
 } from '../sim/fmc.js';
 import { AIRPORTS, AIRWAYS, findPoint, runwayInfo } from '../sim/navdata.js';
 import { acPowered, irsAligned, activeIls, distanceToGo, topOfDescentNm, fmcTargetSpeed } from '../sim/aircraft.js';
 import { distance } from '../sim/geo.js';
+import { SCRATCHPAD } from '../core/machines.js';
 
 const S = (t, c) => ({ t: String(t), c });
 const BOX = (n) => S('□'.repeat(n), 'box');
@@ -47,6 +48,8 @@ function parseLatLon(text) {
   return { y: (lat - LAT0) * 60, x: (lon - LON0) * 60 * Math.cos((LAT0 * Math.PI) / 180) };
 }
 
+const logTo = (s) => (e) => s.log.push({ t: s.t, ...e });
+
 // ---------------------------------------------------------------- messages
 function msg(cdu, text) { cdu.msg = text; }
 
@@ -68,7 +71,7 @@ export function cduKey(s, cdu, key) {
   }
   if (key === 'EXEC') {
     if (!hasMod(s.fmc)) return;
-    execute(s.fmc);
+    execute(s.fmc, logTo(s));
     s.log.push({ t: s.t, type: 'exec' });
     if (cdu.page === 'RTE' && s.fmc.active && !s.fmc.perf.crzAlt) { /* stay */ }
     return;
@@ -84,26 +87,29 @@ export function cduKey(s, cdu, key) {
     }
     return;
   }
-  if (key === 'CLR') {
-    if (cdu.msg) cdu.msg = null;
+  if (key === 'CLR' || key === 'CLR_ALL' || key === 'DEL') {
+    if (!SCRATCHPAD.next(spState(cdu), key)) return;
+    if (key === 'DEL') cdu.sp = 'DELETE';
+    else if (key === 'CLR_ALL') { cdu.msg = null; cdu.sp = ''; }
+    else if (cdu.msg) cdu.msg = null;
     else if (cdu.sp === 'DELETE') cdu.sp = '';
     else cdu.sp = cdu.sp.slice(0, -1);
     return;
   }
-  if (key === 'CLR_ALL') { cdu.msg = null; cdu.sp = ''; return; }
-  if (key === 'DEL') { if (!cdu.sp && !cdu.msg) cdu.sp = 'DELETE'; return; }
   if (/^LSK[LR][1-6]$/.test(key)) {
     lsk(s, cdu, key[3], +key[4]);
     return;
   }
-  // characters
-  if (cdu.msg) return; // must clear the message first
-  if (cdu.sp === 'DELETE') return;
+  // characters: refused while a message or DELETE is showing
+  if (!SCRATCHPAD.next(spState(cdu), 'CHAR')) return;
   let ch = key;
   if (key === 'SP') ch = ' ';
   if (key === '+/-') ch = cdu.sp.endsWith('-') ? '+' : '-';
   if (ch.length === 1 && cdu.sp.length < 22) cdu.sp += ch;
 }
+
+// Scratchpad state for the SCRATCHPAD table, derived from what it shows.
+export const spState = (cdu) => (cdu.msg ? 'message' : cdu.sp === 'DELETE' ? 'delete' : cdu.sp ? 'entry' : 'empty');
 
 function initRefTarget(s) {
   const f = s.fmc;
@@ -144,7 +150,7 @@ export function renderPage(s, cdu) {
 }
 
 const go = (cdu, page, sub = 0) => () => { cdu.page = page; cdu.sub = sub; return 'keep'; };
-const modding = (f) => !!(f.mod && f.active);
+const modding = isModified;
 const routeTitle = (f, base) => (modding(f) ? `MOD ${base}` : f.active ? `ACT ${base}` : base);
 
 const PAGES = {
@@ -212,7 +218,7 @@ const PAGES = {
   },
 
   RTE(s, cdu, f) {
-    const plan = f.mod || f.active || f.draft || emptyPlan();
+    const plan = f.mod || f.active || emptyPlan();
     const segRows = routeRows(plan);
     const pages = 1 + Math.max(1, Math.ceil((segRows.length + 1) / 5));
     const sub = Math.min(cdu.sub, pages - 1);
@@ -255,12 +261,11 @@ const PAGES = {
         if (!/^[A-Z0-9]{1,10}$/.test(sp)) return { err: 'INVALID ENTRY' };
         edit().fltNo = sp;
       };
-      actions.L6 = modding(f) ? () => { erase(f); } : go(cdu, 'RTE', 1);
+      actions.L6 = modding(f) ? () => { erase(f, logTo(s)); } : go(cdu, 'RTE', 1);
       actions.R6 = !f.active
         ? (sp) => {
             if (sp) return { err: 'INVALID ENTRY' };
-            if (!f.mod || !f.mod.origin || !f.mod.dest) return { err: 'INVALID ENTRY' };
-            f.activatePending = true;
+            if (!activate(f, logTo(s))) return { err: 'INVALID ENTRY' };
             s.log.push({ t: s.t, type: 'activate' });
           }
         : go(cdu, 'PERFINIT');
@@ -288,11 +293,10 @@ const PAGES = {
       }
     }
     rows[5] = { lt: S('------------------------', 'small'), l: modding(f) ? '<ERASE' : '<RTE 1', r: !f.active ? 'ACTIVATE>' : '' };
-    actions.L6 = modding(f) ? () => { erase(f); } : go(cdu, 'RTE', 0);
+    actions.L6 = modding(f) ? () => { erase(f, logTo(s)); } : go(cdu, 'RTE', 0);
     if (!f.active) actions.R6 = (sp) => {
       if (sp) return { err: 'INVALID ENTRY' };
-      if (!f.mod || !f.mod.origin || !f.mod.dest) return { err: 'INVALID ENTRY' };
-      f.activatePending = true;
+      if (!activate(f, logTo(s))) return { err: 'INVALID ENTRY' };
       s.log.push({ t: s.t, type: 'activate' });
     };
     return { title, page: [sub + 1, pages], rows, actions };
@@ -342,7 +346,7 @@ const PAGES = {
       }
     }
     rows[5] = { lt: S('------------------------', 'small'), l: modding(f) ? '<ERASE' : '<INDEX', r: 'ROUTE>' };
-    actions.L6 = modding(f) ? () => { erase(f); } : go(cdu, 'DEPARR');
+    actions.L6 = modding(f) ? () => { erase(f, logTo(s)); } : go(cdu, 'DEPARR');
     actions.R6 = go(cdu, 'RTE');
     return { title: `${plan.origin} DEPARTURES`, page: [1, 1], rows, actions };
   },
@@ -382,7 +386,7 @@ const PAGES = {
       }
     }
     rows[5] = { lt: S('------------------------', 'small'), l: modding(f) ? '<ERASE' : '<INDEX', r: 'ROUTE>' };
-    actions.L6 = modding(f) ? () => { erase(f); } : go(cdu, 'DEPARR');
+    actions.L6 = modding(f) ? () => { erase(f, logTo(s)); } : go(cdu, 'DEPARR');
     actions.R6 = go(cdu, 'RTE');
     return { title: `${id} ARRIVALS`, page: [1, 1], rows, actions };
   },
@@ -434,10 +438,9 @@ const PAGES = {
       };
     }
     rows[5] = { lt: S('------------------------', 'small'), l: modding(f) ? '<ERASE' : '<RTE 2 LEGS', r: f.active ? 'RTE DATA>' : 'ACTIVATE>' };
-    actions.L6 = modding(f) ? () => { erase(f); } : () => 'keep';
+    actions.L6 = modding(f) ? () => { erase(f, logTo(s)); } : () => 'keep';
     if (!f.active) actions.R6 = (sp) => {
-      if (sp || !f.mod) return { err: 'INVALID ENTRY' };
-      f.activatePending = true;
+      if (sp || !activate(f, logTo(s))) return { err: 'INVALID ENTRY' };
       s.log.push({ t: s.t, type: 'activate' });
     };
     return { title, page: [sub + 1, pages], rows, actions };

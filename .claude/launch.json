@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "flightdeck", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "5737"], "port": 5737 }
+    { "name": "flightdeck", "runtimeExecutable": "python3", "runtimeArgs": ["serve.py", "5737"], "port": 5737 }
   ]
 }

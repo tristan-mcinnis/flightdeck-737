@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 5737",
-    "test": "node --test test/"
+    "start": "python3 serve.py 5737",
+    "test": "node --test test/",
+    "docs": "node scripts/docs.mjs"
   }
 }

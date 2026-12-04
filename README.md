@@ -8,7 +8,7 @@ A browser game for practising 737 cockpit procedures before you load a flight si
 npm start
 ```
 
-Then open http://localhost:5737. (`npm start` runs `python3 -m http.server 5737`. Any static web server works.)
+Then open http://localhost:5737. (`npm start` runs `serve.py`, a static server that turns off browser caching so you always see the latest files.)
 
 ## What is in it
 
@@ -33,7 +33,7 @@ Each drill has two modes. **Learn** lights up the next control. **Test** is time
 
 **Free practice** loads a starting point (cold and dark, on the runway, cruise, approach and others) with no steps to follow.
 
-Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA, `D` A/P disconnect, `G` gear, `F` / `Shift+F` flaps, space to pause.
+Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA, `D` A/P disconnect, `G` gear, `F` / `Shift+F` flaps, space to pause. The sim stops while the drill picker is open, so the drill clock does not run behind it.
 
 ## How true to the real aircraft is it?
 
@@ -47,22 +47,23 @@ Use 2× to 8× time on the slow parts. Keys: `1` overhead, `2` panel, `T` TO/GA,
 
 Plain ES modules with no build step and no dependencies.
 
+- `js/core/`: the state machine helper (`machine.js`) and every state table (`machines.js`).
 - `js/sim/`: aircraft state, systems and autoflight (`aircraft.js`), the FMC (`fmc.js`), the navigation data (`navdata.js`) and the switch list (`controls.js`).
 - `js/cdu/cdu.js`: CDU pages and keys.
 - `js/drills/`: drill steps and starting presets.
+- `js/app/`: the app shell machines (`shell.js`) and the agent API (`agent.js`).
 - `js/ui/`: panels, CDU view, canvas displays and the side panel.
+
+### State machines
+
+Twelve things in the app have a small set of states: the APU, each IRS, each engine, the flight phase, the FMC route, the CDU scratchpad, a drill run, its hint, the drill picker, the session, the sim clock and the cockpit view. Each one is a table in `js/core/machines.js`. Code changes them only by sending an event that the table allows. `docs/state-machines.md` lists every state and transition; it is generated with `npm run docs`, and a test fails if it is out of date.
+
+### Driving it from code
+
+In the browser console, `fd737.describe()` returns the current state as JSON: every machine, the drill step, the aircraft, the FMA, the MCP and the CDU screen. `fd737.act({ switch: 'elec.bat', value: 'ON' })` does one thing a pilot could do. `AGENTS.md` lists all actions.
 
 Run the tests with:
 
 ```bash
 npm test
 ```
-
-The tests play every drill to the end through the logic, plus cold start, FMC programming, takeoff and an ILS autoland.
-
-## Ideas for later
-
-- Quiz mode for phones, for example: "FMA shows MCP SPD and N1: which button did you press?"
-- An A320 module (FCU and MCDU, managed and selected modes)
-- HOLD page and hold entries, engine failure on takeoff, more ATC scenarios
-- A layout designed for phones
