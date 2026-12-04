@@ -2,7 +2,11 @@
 
 A browser game for practising 737 cockpit procedures before you load a flight simulator. It has the switches, buttons and flight plan computer, but no scenery and no real flight physics. It runs on a Mac with no install.
 
-## Run it
+## Play it
+
+Open https://tristan-mcinnis.github.io/flightdeck-737/ in a desktop browser. Nothing to install.
+
+## Run it locally
 
 ```bash
 npm start
@@ -69,3 +73,9 @@ Run the tests with:
 ```bash
 npm test
 ```
+
+## License and disclaimer
+
+MIT licensed (see `LICENSE`). Pull requests and issues are welcome.
+
+This is a hobby trainer for flight-sim fans. It is not affiliated with or endorsed by Boeing, and it is not approved for real flight training. "737" and "737NG" are used only to say which aircraft the procedures follow.
